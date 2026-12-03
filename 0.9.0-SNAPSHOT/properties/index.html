@@ -1067,10 +1067,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#permissions-filesystem-terminal" class="md-nav__link">
+  <a href="#permissions-filesystem-terminal-environment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Permissions, filesystem, terminal
+        Permissions, filesystem, terminal, environment
       
     </span>
   </a>
@@ -1553,10 +1553,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#permissions-filesystem-terminal" class="md-nav__link">
+  <a href="#permissions-filesystem-terminal-environment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Permissions, filesystem, terminal
+        Permissions, filesystem, terminal, environment
       
     </span>
   </a>
@@ -1793,7 +1793,7 @@
 </tr>
 </tbody>
 </table>
-<h2 id="permissions-filesystem-terminal">Permissions, filesystem, terminal<a class="headerlink" href="#permissions-filesystem-terminal" title="Permanent link">&para;</a></h2>
+<h2 id="permissions-filesystem-terminal-environment">Permissions, filesystem, terminal, environment<a class="headerlink" href="#permissions-filesystem-terminal-environment" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1847,6 +1847,16 @@
 <td><code>spring.ai.acp.harness.terminal.max-concurrent</code></td>
 <td><code>8</code></td>
 <td>Terminals per connection.</td>
+</tr>
+<tr>
+<td><code>spring.ai.acp.harness.environment.inherit</code></td>
+<td><code>true</code></td>
+<td>Start the agent, and its terminals, with the JVM's whole environment. <code>false</code> passes only a baseline, the adapter's own variables and <code>pass-through</code>; see <a href="../configuration/permissions/#what-the-agent-sees-of-your-environment">What the agent sees of your environment</a>.</td>
+</tr>
+<tr>
+<td><code>spring.ai.acp.harness.environment.pass-through</code></td>
+<td><code>[]</code></td>
+<td>Further variable names to pass when <code>inherit</code> is <code>false</code>. A trailing <code>*</code> matches by prefix.</td>
 </tr>
 </tbody>
 </table>

@@ -2374,13 +2374,28 @@
   as <code>ModelFrameEvent</code>s, other activity as <code>AcpHarnessAgentEvent</code>s, the caller carried as an
   attribute, and cancellation as <code>session/cancel</code>. Spring AI Agent is incubating, so it is pinned
   at 0.8.0.</li>
+<li><code>spring.ai.acp.harness.environment.inherit</code> and <code>.pass-through</code>: keep the application's own
+  environment, and the secrets on it, away from the agent. With <code>inherit: false</code> the agent starts
+  from a baseline (<code>PATH</code>, <code>HOME</code>, locale, temp and XDG directories, CA certificate paths), the
+  variables its adapter declares as the agent's own (<code>AcpHarnessRuntime.environmentPassThrough</code>:
+  <code>GOOSE_*</code>, <code>CODEX_HOME</code>, <code>OPENCODE_*</code>) and the names passed through, plus what the adapter and
+  the <code>env</code> block set, as before. The rule covers stdio agents, supervised servers and the
+  commands an agent runs through <code>terminal/*</code>, which run in the application's own process. The
+  default stays <code>true</code>, so nothing changes until an application opts in.</li>
 </ul>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
 <ul>
-<li>ACP Java SDK 0.83.0, up from 0.80.0. Its
+<li>
+<p><code>AcpHarnessSettings</code> has a new <code>environment</code> component, after <code>terminal</code>. Code that calls its
+  canonical constructor must pass one (<code>EnvironmentSettings.inherited()</code> keeps the old
+  behaviour); the builder is unaffected.</p>
+</li>
+<li>
+<p>ACP Java SDK 0.83.0, up from 0.80.0. Its
   <a href="https://github.com/agentclientprotocol/java-sdk/blob/v0.83.0/CHANGELOG.md">CHANGELOG</a> lists
   the breaking changes of 0.81.0, 0.82.0 and 0.83.0, most of them on the agent side. What
-  shows through this library:</li>
+  shows through this library:</p>
+</li>
 <li>An HTTP MCP server is sent only to an agent that advertises <code>mcpCapabilities.http</code>; the SDK
     refuses <code>session/new</code> otherwise, and the error names the capability. goose 1.61.1,
     codex-acp 2.13.0 and OpenCode 2.4.4 all advertise it.</li>
