@@ -89,13 +89,37 @@ public final class AcpProtocol {
 		return requireSpoken(runtimeId, answered);
 	}
 
+	/**
+	 * acp-core's own refusal of the agent's answer, worded as this library's.
+	 *
+	 * <p>
+	 * acp-core 0.81+ refuses, inside {@code initialize}, an answer in a version it does
+	 * not speak, and closes the connection. So an agent answering above what it was
+	 * offered fails whatever {@code strict} says: there is no connection left to clamp.
+	 * @param runtimeId named in the message, because the misbehaviour is per agent
+	 * @param offered the version sent in {@code initialize}
+	 * @param answered the version the agent answered, as acp-core reports it
+	 * @return the exception to throw
+	 */
+	public static UnsupportedProtocolVersionException refusedBySdk(String runtimeId, int offered, int answered) {
+		if (answered > offered) {
+			return new UnsupportedProtocolVersionException("Runtime '" + runtimeId + "' answered ACP v" + answered
+					+ " to an offer of v" + offered + ", which is not a version either side negotiated, and acp-core "
+					+ sdkVersion() + " closes a connection whose answer it cannot speak");
+		}
+		return unspoken(runtimeId, answered);
+	}
+
+	private static UnsupportedProtocolVersionException unspoken(String runtimeId, int version) {
+		return new UnsupportedProtocolVersionException("Runtime '" + runtimeId + "' negotiated ACP v" + version
+				+ ", which this library does not speak: acp-core " + sdkVersion() + " models the v1 wire format, so a v"
+				+ version + " turn would decode with no stop reason and report as having ended for no reason."
+				+ " Set spring.ai.acp.harness.protocol.max-version=" + HIGHEST_SPOKEN + " (the default)");
+	}
+
 	private static int requireSpoken(String runtimeId, int version) {
 		if (version > HIGHEST_SPOKEN) {
-			throw new UnsupportedProtocolVersionException("Runtime '" + runtimeId + "' negotiated ACP v" + version
-					+ ", which this library does not speak: acp-core " + sdkVersion()
-					+ " models the v1 wire format, so a v" + version
-					+ " turn would decode with no stop reason and report as having ended for no reason."
-					+ " Set spring.ai.acp.harness.protocol.max-version=" + HIGHEST_SPOKEN + " (the default)");
+			throw unspoken(runtimeId, version);
 		}
 		if (version < V1) {
 			throw new UnsupportedProtocolVersionException(
