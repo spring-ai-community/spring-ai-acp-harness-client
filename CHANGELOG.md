@@ -7,6 +7,10 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ### Changed
 
+- Spring Boot 4.2.0 (from 4.1.1) and Spring AI 2.1.0 (from 2.0.1). Boot 4.2 brings Spring
+  Framework 7.1, Spring Security 7.2, Reactor 2026.0 and Jackson 3.1.8. An application on
+  Spring Boot 4.1 should move to 4.2 with it
+  ([#44](https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/44)).
 - The Codex runtime runs `@agentclientprotocol/codex-acp@2.13.0` by default, up from 2.12.0.
   Set `spring.ai.acp.harness.runtimes.codex.package` to keep the earlier one
   ([#43](https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/43)).
