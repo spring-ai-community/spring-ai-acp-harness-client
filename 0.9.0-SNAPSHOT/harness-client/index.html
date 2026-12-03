@@ -1709,7 +1709,7 @@
 <tbody>
 <tr>
 <td><code>Text</code></td>
-<td>Assistant-visible text, as deltas. What <code>content()</code> collects.</td>
+<td>Assistant-visible text, as deltas. What <code>content()</code> collects. The first delta of each message after the first starts with a blank line, so an answer the agent gave in several messages ("I'll read the file", a tool call, then the answer) reads as paragraphs.</td>
 </tr>
 <tr>
 <td><code>Thought</code></td>
