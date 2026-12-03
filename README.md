@@ -266,6 +266,22 @@ holds it — along with a file tree, a plan and tool results no message list can
 session sends only what the agent has not heard yet, and an unnamed one sends everything. Use one
 memory or the other, not both.
 
+## As a Spring AI Agent
+
+```java
+Agent<String, String> coder = AcpHarnessAgent.builder(client).name("coder").build();
+Agent<String, String> reviewer = AcpHarnessAgent.builder(client).options(o -> o.mode("plan")).build();
+
+Graph<String, String> graph = Graph.sequence(AgentNodes.subAgent("code", coder))
+        .then(AgentNodes.subAgent("review", reviewer))
+        .build();
+```
+
+Add `spring-ai-acp-harness-client-agent` and an ACP agent becomes a
+[Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent): a graph node, a subagent,
+a parallel branch or a tool. Each invocation is one turn; text streams as model frames, and the rest of
+what the agent does arrives as events. See [Spring AI Agent](docs/integrations/spring-ai-agent.md).
+
 ## MCP servers that need each user's own sign-in
 
 Add `spring-ai-acp-harness-client-mcp-oauth`, mark the server, and add one line to your `SecurityFilterChain`:
