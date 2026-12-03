@@ -39,7 +39,7 @@ body:
       label: Environment
       description: Java version, Spring Boot version, OS, and whether this is the always-on suite or a live-agent run.
       placeholder: |
-        Java 21, Spring Boot 4.1.x, macOS ...
+        Java 21, Spring Boot 4.2.x, macOS ...
   - type: textarea
     attributes:
       label: Additional Context
