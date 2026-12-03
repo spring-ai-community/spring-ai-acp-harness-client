@@ -2237,8 +2237,13 @@
 <h2 id="090-unreleased">[0.9.0] - Unreleased<a class="headerlink" href="#090-unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>Spring Boot 4.2.0 (from 4.1.1) and Spring AI 2.1.0 (from 2.0.1). Boot 4.2 brings Spring
+  Framework 7.1, Spring Security 7.2, Reactor 2026.0 and Jackson 3.1.8. An application on
+  Spring Boot 4.1 should move to 4.2 with it
+  (<a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/44">#44</a>).</li>
 <li>The Codex runtime runs <code>@agentclientprotocol/codex-acp@2.13.0</code> by default, up from 2.12.0.
-  Set <code>spring.ai.acp.harness.runtimes.codex.package</code> to keep the earlier one.</li>
+  Set <code>spring.ai.acp.harness.runtimes.codex.package</code> to keep the earlier one
+  (<a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/43">#43</a>).</li>
 <li>The ACP registry snapshot bundled in the jar now has goose 1.61.1 (from 1.61.0), codex-acp
   2.13.0 (from 2.12.0) and OpenCode 2.4.3 (from 2.4.1). goose 1.61.1 fixes three high-severity
   advisories (<a href="https://github.com/aaif-goose/goose/security/advisories/GHSA-422j-768j-jmgx">GHSA-422j-768j-jmgx</a>,
@@ -2246,7 +2251,7 @@
   <a href="https://github.com/aaif-goose/goose/security/advisories/GHSA-48cx-gcc2-3hmh">GHSA-48cx-gcc2-3hmh</a>),
   so an application that runs goose from its own install should move to 1.61.1 too. All three
   passed their live contract suites at these versions, so the README's verified versions are now
-  these.</li>
+  these (<a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/43">#43</a>).</li>
 </ul>
 <h2 id="080-2026-11-25">[0.8.0] - 2026-11-25<a class="headerlink" href="#080-2026-11-25" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
