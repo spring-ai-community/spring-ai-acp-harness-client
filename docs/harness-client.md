@@ -53,7 +53,7 @@ acpHarnessClient.prompt().session("review-123").user("Review the diff").stream()
             switch (event) {
                 case AcpHarnessEvent.Text t            -> ui.append(t.text());
                 case AcpHarnessEvent.Thought t         -> log.debug("thinking: {}", t.text());
-                case AcpHarnessEvent.ToolCallStarted s -> ui.toolStarted(s.id(), s.title(), s.kind());
+                case AcpHarnessEvent.ToolCallStarted s -> ui.toolAnnounced(s.id(), s.title(), s.kind(), s.status());
                 case AcpHarnessEvent.ToolCallUpdated u -> ui.toolProgress(u.id(), u.status());
                 case AcpHarnessEvent.PlanUpdated p     -> ui.replacePlan(p.entries());
                 case AcpHarnessEvent.ConfigChanged c   -> log.info("agent reconfigured: {}", c.options());
@@ -70,8 +70,8 @@ acpHarnessClient.prompt().session("review-123").user("Review the diff").stream()
 | --- | --- |
 | `Text` | Assistant-visible text, as deltas. What `content()` collects. The first delta of each message after the first starts with a blank line, so an answer the agent gave in several messages ("I'll read the file", a tool call, then the answer) reads as paragraphs. |
 | `Thought` | Reasoning the agent chose to surface. Not part of the answer. |
-| `ToolCallStarted` | A tool call began: id, human-readable title, kind. |
-| `ToolCallUpdated` | Progress or completion of a call, keyed by the same id. |
+| `ToolCallStarted` | The agent announced a tool call: id, human-readable title, kind, and the status it was announced with. Usually `PENDING`: not running yet, because its input is still streaming or it is waiting for permission, and it may yet be refused. A call the agent reports only once it is over is announced `COMPLETED` or `FAILED`. |
+| `ToolCallUpdated` | Progress or completion of a call, keyed by the same id: `IN_PROGRESS` when it starts running, then `COMPLETED` or `FAILED`. |
 | `PlanUpdated` | The agent's current plan. **Replaces** any earlier plan in the turn. Also sent for an agent that keeps its plan in a tool, such as goose's [`todo`](runtimes/goose.md#built-in-extensions): that tool's calls arrive as `PlanUpdated`, not as tool calls. |
 | `ConfigChanged`, `ModeChanged` | The agent reconfigured itself mid-turn. |
 | `UsageUpdated` | Context window used of its size, cumulative for the session, with cost when the agent reports one. |

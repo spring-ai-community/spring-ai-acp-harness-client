@@ -128,6 +128,18 @@ class ConsoleChatTests {
 	}
 
 	@Test
+	void aToolCallAnnouncedAsFailedIsReportedByItsTitle() {
+		when(stream.events()).thenReturn(Flux.just(
+				new AcpHarnessEvent.ToolCallStarted("t1", "Query FinOps", null, AcpSchema.ToolCallStatus.FAILED),
+				new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN)));
+		TestTerminals.Scripted terminal = TestTerminals.typing("go\n");
+
+		chat(terminal).run();
+
+		assertThat(terminal.written()).contains("→ Query FinOps", "✗ Query FinOps failed");
+	}
+
+	@Test
 	void aTurnThatFailsIsReportedAndTheConversationCarriesOn() {
 		when(stream.events())
 			.thenReturn(Flux.just(new AcpHarnessEvent.Failed(new IllegalStateException("agent went away"))))

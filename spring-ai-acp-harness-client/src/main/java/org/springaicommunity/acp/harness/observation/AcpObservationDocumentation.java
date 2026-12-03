@@ -51,7 +51,11 @@ public enum AcpObservationDocumentation implements ObservationDocumentation {
 		}
 	},
 
-	/** One tool call the agent announced, from its start to a terminal status. */
+	/**
+	 * One tool call, from when the agent announced it to a terminal status. That includes
+	 * any time it spent {@code pending}, waiting for its input or for permission; a call
+	 * announced already over is observed for no time at all.
+	 */
 	TOOL_CALL {
 		@Override
 		public Class<? extends ObservationConvention<? extends Observation.Context>> getDefaultConvention() {
