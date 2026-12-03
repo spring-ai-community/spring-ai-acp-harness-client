@@ -143,6 +143,7 @@ public class AcpAutoConfiguration {
 			.permissions(properties.toPermissionPolicy(prompts.getIfAvailable()))
 			.filesystem(properties.toFileSystemAccess())
 			.terminal(properties.toTerminalAccess())
+			.environment(properties.toEnvironmentSettings())
 			.onUnsupported(properties.onUnsupported())
 			.sessionTtl(properties.pool().sessionTtl())
 			.pool(properties.toPoolSettings())

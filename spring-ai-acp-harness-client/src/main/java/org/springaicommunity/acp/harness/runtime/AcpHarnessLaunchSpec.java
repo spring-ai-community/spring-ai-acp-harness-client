@@ -2,11 +2,13 @@ package org.springaicommunity.acp.harness.runtime;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.Validation;
 
 import com.agentclientprotocol.sdk.client.transport.AgentParameters;
@@ -35,8 +37,24 @@ public sealed interface AcpHarnessLaunchSpec {
 			env.keySet().forEach(Validation::requireEnvName);
 		}
 
+		/** Parameters for a child that inherits this JVM's whole environment. */
 		public AgentParameters toAgentParameters() {
-			return AgentParameters.builder(command).args(args).env(env).build();
+			return toAgentParameters(EnvironmentSettings.inherited());
+		}
+
+		/**
+		 * Parameters for a child that sees as much of this JVM's environment as
+		 * {@code environment} allows, with {@link #env()} on top.
+		 */
+		public AgentParameters toAgentParameters(EnvironmentSettings environment) {
+			if (environment.inherit()) {
+				return AgentParameters.builder(command).args(args).env(env).build();
+			}
+			// The SDK starts a child that inherits nothing from exactly this map, so the
+			// variables that do pass are copied in here.
+			Map<String, String> started = new LinkedHashMap<>(environment.filter(System.getenv()));
+			started.putAll(env);
+			return AgentParameters.builder(command).args(args).env(started).inheritEnvironment(false).build();
 		}
 	}
 

@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.McpServerSpec;
 import org.springaicommunity.acp.harness.config.SkillSpec;
 import org.springaicommunity.acp.harness.config.McpSettings;
@@ -67,9 +68,9 @@ public record AcpProperties(String runtime, Path workspace, Path runtimeHome, @D
 		String model, @DefaultValue Provider provider, String mode, @DefaultValue("warn") OnUnsupported onUnsupported,
 		@DefaultValue List<McpServer> mcpServers, @DefaultValue Mcp mcp, @DefaultValue List<Skill> skills,
 		@DefaultValue Permissions permissions, @DefaultValue FileSystem filesystem, @DefaultValue Terminal terminal,
-		@DefaultValue Pool pool, @DefaultValue Controller controller, @DefaultValue Protocol protocol,
-		@DefaultValue Observations observations, @DefaultValue Registry registry, @DefaultValue TanzuAi tanzuAi,
-		@DefaultValue Map<String, Map<String, Object>> runtimes) {
+		@DefaultValue Environment environment, @DefaultValue Pool pool, @DefaultValue Controller controller,
+		@DefaultValue Protocol protocol, @DefaultValue Observations observations, @DefaultValue Registry registry,
+		@DefaultValue TanzuAi tanzuAi, @DefaultValue Map<String, Map<String, Object>> runtimes) {
 
 	public List<McpServerSpec> toMcpServerSpecs() {
 		return mcpServers.stream().map(McpServer::toSpec).toList();
@@ -109,6 +110,10 @@ public record AcpProperties(String runtime, Path workspace, Path runtimeHome, @D
 
 	public TerminalAccess toTerminalAccess() {
 		return terminal.toAccess();
+	}
+
+	public EnvironmentSettings toEnvironmentSettings() {
+		return environment.toSettings();
 	}
 
 	public PoolSettings toPoolSettings() {
@@ -169,6 +174,30 @@ public record AcpProperties(String runtime, Path workspace, Path runtimeHome, @D
 
 		TerminalAccess toAccess() {
 			return new TerminalAccess(enabled, allowedCommands, outputLimit.toBytes(), commandTimeout, maxConcurrent);
+		}
+
+	}
+
+	/**
+	 * How much of this application's environment the agent sees.
+	 *
+	 * <p>
+	 * The agent, and every command it runs through {@code terminal/*}, inherits this
+	 * JVM's whole environment unless {@code inherit} is false, and that environment is
+	 * where an application keeps its own secrets. The variables the adapter and the
+	 * {@code env} block set for the agent are added either way.
+	 *
+	 * @param inherit Start the agent with this JVM's whole environment. When false, it
+	 * gets only a baseline (PATH, HOME, USER, LOGNAME, SHELL, TERM, LANG, LC_*, TZ,
+	 * TMPDIR, XDG_*, SSL_CERT_FILE, SSL_CERT_DIR), the variables its adapter declares as
+	 * the agent's own, and pass-through.
+	 * @param passThrough Further variable names to pass when inherit is false. A name
+	 * ending in * matches by prefix.
+	 */
+	public record Environment(@DefaultValue("true") boolean inherit, @DefaultValue List<String> passThrough) {
+
+		EnvironmentSettings toSettings() {
+			return new EnvironmentSettings(inherit, passThrough);
 		}
 
 	}

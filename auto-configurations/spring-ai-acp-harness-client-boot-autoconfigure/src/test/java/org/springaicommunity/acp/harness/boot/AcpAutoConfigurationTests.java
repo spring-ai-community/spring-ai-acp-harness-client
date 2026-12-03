@@ -14,6 +14,7 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.codex.CodexRuntime;
 import org.springaicommunity.acp.harness.goose.GooseRuntime;
 import org.springaicommunity.acp.harness.opencode.OpenCodeRuntime;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.executor.AcpHarnessExecutor;
@@ -535,6 +536,36 @@ class AcpAutoConfigurationTests {
 			assertThat(settings.filesystem().write()).isFalse();
 			assertThat(settings.terminal().enabled()).isFalse();
 		});
+	}
+
+	@Test
+	void inheritsTheEnvironmentByDefault() {
+		runner.run(context -> {
+			AcpHarnessSettings settings = context.getBean(AcpHarnessSettings.class);
+			assertThat(settings.environment()).isEqualTo(EnvironmentSettings.inherited());
+		});
+	}
+
+	@Test
+	void bindsEnvironmentIsolation() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.environment.inherit=false",
+					"spring.ai.acp.harness.environment.pass-through=GH_*,JAVA_HOME")
+			.run(context -> {
+				AcpHarnessSettings settings = context.getBean(AcpHarnessSettings.class);
+				assertThat(settings.environment())
+					.isEqualTo(EnvironmentSettings.isolated(List.of("GH_*", "JAVA_HOME")));
+				assertThat(settings.environment().passes("VCAP_SERVICES")).isFalse();
+			});
+	}
+
+	@Test
+	void refusesAPassThroughEntryThatIsNotAName() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.environment.inherit=false",
+					"spring.ai.acp.harness.environment.pass-through=*")
+			.run(context -> assertThat(context.getStartupFailure()).rootCause()
+				.hasMessageContaining("would pass every variable"));
 	}
 
 	@Test

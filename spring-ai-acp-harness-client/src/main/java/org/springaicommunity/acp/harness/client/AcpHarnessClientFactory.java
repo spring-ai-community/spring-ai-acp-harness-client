@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
 import org.springaicommunity.acp.harness.permission.PermissionPolicy;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
@@ -81,8 +82,10 @@ public final class AcpHarnessClientFactory {
 		AcpHarnessDiagnostics diagnostics = new AcpHarnessDiagnostics();
 		return switch (runtime.launch(settings)) {
 			case AcpHarnessLaunchSpec.Stdio stdio -> connect(runtime, settings,
-					new Launched(stdioTransport(stdio, diagnostics), diagnostics, Liveness.unknowable(), () -> {
-					}, logWatcher(runtime, settings)), observations);
+					new Launched(stdioTransport(stdio, agentEnvironment(runtime, settings), diagnostics), diagnostics,
+							Liveness.unknowable(), () -> {
+							}, logWatcher(runtime, settings)),
+					observations);
 			case AcpHarnessLaunchSpec.WebSocket served ->
 				connectServed(runtime, settings, served, diagnostics, observations);
 		};
@@ -124,8 +127,8 @@ public final class AcpHarnessClientFactory {
 	private static AcpHarnessClient connectServed(AcpHarnessRuntime runtime, AcpHarnessSettings settings,
 			AcpHarnessLaunchSpec.WebSocket served, AcpHarnessDiagnostics diagnostics,
 			AcpHarnessObservations observations) {
-		AcpHarnessProcessSupervisor supervisor = served.process() == null ? null
-				: new AcpHarnessProcessSupervisor(runtime.id(), served.process(), settings.pool().maxRestarts());
+		AcpHarnessProcessSupervisor supervisor = served.process() == null ? null : new AcpHarnessProcessSupervisor(
+				runtime.id(), served.process(), settings.pool().maxRestarts(), agentEnvironment(runtime, settings));
 		AcpHarnessLogWatcher watcher = null;
 		SupervisedWebSocketTransport transport = null;
 		Launched launched = null;
@@ -254,7 +257,8 @@ public final class AcpHarnessClientFactory {
 		PendingPermissions permissions = new PendingPermissions();
 
 		WorkspaceFileSystem files = new WorkspaceFileSystem(settings.workspace(), settings.filesystem());
-		WorkspaceTerminals terminals = new WorkspaceTerminals(files.jail(), settings.terminal());
+		WorkspaceTerminals terminals = new WorkspaceTerminals(files.jail(), settings.terminal(),
+				agentEnvironment(runtime, settings));
 
 		// requestTimeout does not bound session/prompt: a turn enforces its own timeout,
 		// which may be longer or shorter than this one.
@@ -408,9 +412,18 @@ public final class AcpHarnessClientFactory {
 		}
 	}
 
-	private static AcpClientTransport stdioTransport(AcpHarnessLaunchSpec.Stdio stdio,
+	/**
+	 * How much of this JVM's environment the agent, and every command it runs here, may
+	 * see: the application's setting, plus the variables the adapter says are the agent's
+	 * own.
+	 */
+	private static EnvironmentSettings agentEnvironment(AcpHarnessRuntime runtime, AcpHarnessSettings settings) {
+		return settings.environment().withPassThrough(runtime.environmentPassThrough());
+	}
+
+	private static AcpClientTransport stdioTransport(AcpHarnessLaunchSpec.Stdio stdio, EnvironmentSettings environment,
 			AcpHarnessDiagnostics diagnostics) {
-		StdioAcpClientTransport transport = new StdioAcpClientTransport(stdio.toAgentParameters());
+		StdioAcpClientTransport transport = new StdioAcpClientTransport(stdio.toAgentParameters(environment));
 		// An undrained stderr pipe eventually blocks the child process.
 		transport.setStdErrorHandler(line -> {
 			diagnostics.record(line);

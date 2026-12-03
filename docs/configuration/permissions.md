@@ -65,6 +65,35 @@ spring:
 
 When enabled, every path is confined to the workspace by its *real* path, with symlinks followed, so neither `..` nor a planted symlink escapes. This governs only what the agent asks *this client* to do. Its own process's file access is the operating system's to restrict: run the agent as a user, or in a container, that can reach only what it should.
 
+## What the agent sees of your environment
+
+By default the agent starts with the JVM's whole environment, as any child process does. So does every command it runs through `terminal/*`. That environment is usually where the application keeps its own secrets: an OIDC client secret, a database password, and on Cloud Foundry `VCAP_SERVICES`, the credentials of every bound service. An agent that can run `env` can read all of them.
+
+Set `inherit: false` to start the agent from a short baseline instead:
+
+```yaml
+spring:
+  ai:
+    acp:
+      harness:
+        environment:
+          inherit: false         # default true, for compatibility
+          pass-through:          # further names; a trailing * matches by prefix
+            - JAVA_HOME
+            - GH_*
+```
+
+With `inherit: false` the agent gets:
+
+- the baseline: `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TERM`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, `XDG_*`, `SSL_CERT_FILE`, `SSL_CERT_DIR`. These are locations and preferences, not credentials.
+- the variables its adapter declares as the agent's own configuration: `GOOSE_*` for Goose, `CODEX_HOME` for Codex, `OPENCODE_*` for OpenCode. Registry agents declare none.
+- the names in `pass-through`.
+- as always, what the adapter sets for the agent (provider credentials from `spring.ai.acp.harness.provider.*`) and the runtime's tier-3 `env` block, on top.
+
+A provider key the agent used to pick up from the JVM's environment, such as `OPENAI_API_KEY`, is not passed. Configure it with `spring.ai.acp.harness.provider.api-key` or the tier-3 `env` block, or name it in `pass-through`.
+
+The rule covers the agent's own process, whether it runs over stdio or as a supervised server. It also covers the commands it runs through this client's terminal: those run in this JVM's process, and without the rule they would be the way around it. An MCP server the agent starts over stdio is the agent's child, so it gets the agent's environment. Names match without regard to case. A client attached to an agent somebody else started cannot change that process's environment, but its terminals still follow the rule.
+
 ## Where adapters write
 
 Adapters write agent config files (`config.toml`, `opencode.json`) to `spring.ai.acp.harness.runtime-home`, never to the workspace. It defaults to a directory under the JVM's temp directory named for the runtime. The only thing SAAHC writes into the workspace is `.agents/skills/`.

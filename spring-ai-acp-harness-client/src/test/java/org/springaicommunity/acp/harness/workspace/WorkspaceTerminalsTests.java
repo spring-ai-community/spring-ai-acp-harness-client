@@ -12,15 +12,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
+
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class WorkspaceTerminalsTests {
 
 	private static final String SESSION = "sess-1";
+
+	private static final String APPLICATION_SECRET = "ACP_HARNESS_TEST_APPLICATION_SECRET";
 
 	@TempDir
 	Path workspace;
@@ -195,6 +200,47 @@ class WorkspaceTerminalsTests {
 			}
 		}
 		throw last == null ? new AssertionError("never asserted") : last;
+	}
+
+	/**
+	 * A terminal is this client's process, not the agent's: without this, an isolated
+	 * agent could read the application's secrets by running {@code env} through one.
+	 */
+	@Test
+	@DisplayName("an isolated terminal sees the baseline and what the agent asked for, not the application's secrets")
+	void isolatedTerminalSeesNoApplicationSecret() {
+		assumeTrue(System.getenv(APPLICATION_SECRET) != null,
+				APPLICATION_SECRET + " is set by the build's surefire configuration");
+		WorkspaceTerminals isolated = new WorkspaceTerminals(WorkspaceJail.around(workspace),
+				TerminalAccess.unrestricted(), EnvironmentSettings.isolated(List.of()));
+		terminals = isolated;
+
+		String id = start(isolated, new AcpSchema.CreateTerminalRequest(SESSION, "env", List.of(), null,
+				List.of(new AcpSchema.EnvVariable("ASKED_FOR", "by-the-agent")), null));
+
+		eventually(() -> {
+			AcpSchema.TerminalOutputResponse output = isolated.output(new AcpSchema.TerminalOutputRequest(SESSION, id))
+				.block();
+			assertThat(output.exitStatus()).isNotNull();
+			assertThat(output.output()).contains("PATH=")
+				.contains("ASKED_FOR=by-the-agent")
+				.doesNotContain(APPLICATION_SECRET);
+		});
+	}
+
+	@Test
+	@DisplayName("an inheriting terminal sees this JVM's whole environment, as before")
+	void inheritingTerminalSeesEverything() {
+		assumeTrue(System.getenv(APPLICATION_SECRET) != null,
+				APPLICATION_SECRET + " is set by the build's surefire configuration");
+		String id = start(terminals(TerminalAccess.unrestricted()), request("env", List.of(), null));
+
+		eventually(() -> {
+			AcpSchema.TerminalOutputResponse output = terminals.output(new AcpSchema.TerminalOutputRequest(SESSION, id))
+				.block();
+			assertThat(output.exitStatus()).isNotNull();
+			assertThat(output.output()).contains(APPLICATION_SECRET + "=not-for-the-agent");
+		});
 	}
 
 	@FunctionalInterface

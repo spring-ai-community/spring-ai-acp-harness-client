@@ -406,6 +406,16 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	}
 
 	/**
+	 * Goose reads its configuration from {@code GOOSE_*} (provider, model, mode, a
+	 * platform's own defaults), so an isolated Goose keeps them. {@code XDG_STATE_HOME},
+	 * which {@link #logDirectory} reads, is in the baseline.
+	 */
+	@Override
+	public List<String> environmentPassThrough() {
+		return List.of("GOOSE_*");
+	}
+
+	/**
 	 * The environment Goose starts with: the hardening defaults, then the provider's
 	 * credentials, then tier 3. See {@link AcpHarnessEnvironment}.
 	 */

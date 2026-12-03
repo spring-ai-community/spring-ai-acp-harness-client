@@ -91,4 +91,22 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- A secret of the application's own, on the JVM's environment, for the
+                         tests that check an isolated agent and its terminals cannot see it. -->
+                    <environmentVariables>
+                        <ACP_HARNESS_TEST_APPLICATION_SECRET>not-for-the-agent</ACP_HARNESS_TEST_APPLICATION_SECRET>
+                        <!-- And one the agent's adapter declares as the agent's own. -->
+                        <ACP_HARNESS_TEST_AGENT_SETTING>for-the-agent</ACP_HARNESS_TEST_AGENT_SETTING>
+                    </environmentVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

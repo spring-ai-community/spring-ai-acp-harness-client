@@ -125,6 +125,24 @@ public interface AcpHarnessRuntime {
 	}
 
 	/**
+	 * Variables of this JVM's environment that are this agent's own, passed through when
+	 * {@code spring.ai.acp.harness.environment.inherit} is false.
+	 *
+	 * <p>
+	 * An application that isolates its agent still expects the agent to honour the
+	 * agent's own configuration variables — a {@code GOOSE_*} the platform set, a
+	 * {@code CODEX_HOME} the operator moved — and the adapter is what knows their names.
+	 * Name a variable here only if it is the agent's configuration, never a generic
+	 * credential: {@code OPENAI_API_KEY} belongs to whoever set it, and reaches the agent
+	 * through the provider settings or the tier-3 {@code env} block. A name ending in
+	 * {@code *} matches by prefix. A variable this adapter reads itself, such as to find
+	 * the agent's log, must be passed too, or the two would disagree about where it is.
+	 */
+	default List<String> environmentPassThrough() {
+		return List.of();
+	}
+
+	/**
 	 * Where this agent writes its own log, if it writes one this client can find.
 	 *
 	 * <p>

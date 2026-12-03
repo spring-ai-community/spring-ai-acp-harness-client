@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 
 /**
@@ -75,6 +76,8 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 
 	private final AcpHarnessLaunchSpec.ManagedProcess spec;
 
+	private final EnvironmentSettings environment;
+
 	private final int maxRestarts;
 
 	private final Logger processLogger;
@@ -104,8 +107,18 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 	private @Nullable Thread shutdownHook;
 
 	public AcpHarnessProcessSupervisor(String runtimeId, AcpHarnessLaunchSpec.ManagedProcess spec, int maxRestarts) {
+		this(runtimeId, spec, maxRestarts, EnvironmentSettings.inherited());
+	}
+
+	/**
+	 * @param environment how much of this JVM's environment the process starts with,
+	 * before {@code spec}'s own variables
+	 */
+	public AcpHarnessProcessSupervisor(String runtimeId, AcpHarnessLaunchSpec.ManagedProcess spec, int maxRestarts,
+			EnvironmentSettings environment) {
 		this.runtimeId = runtimeId;
 		this.spec = spec;
+		this.environment = environment;
 		this.maxRestarts = Math.max(maxRestarts, 0);
 		this.processLogger = LoggerFactory.getLogger("org.springaicommunity.acp.harness.agent." + runtimeId);
 		this.scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -157,6 +170,7 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 		command.addAll(spec.args());
 
 		ProcessBuilder builder = new ProcessBuilder(command);
+		environment.narrow(builder.environment());
 		builder.environment().putAll(spec.env());
 		// One stream: an agent's diagnostics are interleaved prose, not two independent
 		// logs.
