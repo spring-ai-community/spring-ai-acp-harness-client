@@ -5,6 +5,19 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ## [0.9.0] - Unreleased
 
+### Changed
+
+- The Codex runtime runs `@agentclientprotocol/codex-acp@2.13.0` by default, up from 2.12.0.
+  Set `spring.ai.acp.harness.runtimes.codex.package` to keep the earlier one.
+- The ACP registry snapshot bundled in the jar now has goose 1.61.1 (from 1.61.0), codex-acp
+  2.13.0 (from 2.12.0) and OpenCode 2.4.3 (from 2.4.1). goose 1.61.1 fixes three high-severity
+  advisories ([GHSA-422j-768j-jmgx](https://github.com/aaif-goose/goose/security/advisories/GHSA-422j-768j-jmgx),
+  [GHSA-5pvv-4hwj-j3mj](https://github.com/aaif-goose/goose/security/advisories/GHSA-5pvv-4hwj-j3mj),
+  [GHSA-48cx-gcc2-3hmh](https://github.com/aaif-goose/goose/security/advisories/GHSA-48cx-gcc2-3hmh)),
+  so an application that runs goose from its own install should move to 1.61.1 too. All three
+  passed their live contract suites at these versions, so the README's verified versions are now
+  these.
+
 ## [0.8.0] - 2026-11-25
 
 ### Added
