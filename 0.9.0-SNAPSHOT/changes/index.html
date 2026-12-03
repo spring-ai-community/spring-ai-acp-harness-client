@@ -1402,6 +1402,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="[0.9.0] - Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1428,7 +1445,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed" class="md-nav__link">
+  <a href="#changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1478,7 +1495,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_1" class="md-nav__link">
+  <a href="#changed_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1528,7 +1545,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_2" class="md-nav__link">
+  <a href="#changed_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1567,7 +1584,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#changed_3" class="md-nav__link">
+  <a href="#changed_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1606,7 +1623,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#changed_4" class="md-nav__link">
+  <a href="#changed_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1656,7 +1673,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_5" class="md-nav__link">
+  <a href="#changed_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1808,6 +1825,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="[0.9.0] - Unreleased">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1834,7 +1868,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed" class="md-nav__link">
+  <a href="#changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1884,7 +1918,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_1" class="md-nav__link">
+  <a href="#changed_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1934,7 +1968,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_2" class="md-nav__link">
+  <a href="#changed_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1973,7 +2007,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#changed_3" class="md-nav__link">
+  <a href="#changed_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -2012,7 +2046,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#changed_4" class="md-nav__link">
+  <a href="#changed_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -2062,7 +2096,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed_5" class="md-nav__link">
+  <a href="#changed_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -2201,6 +2235,19 @@
 <p>All notable changes to Spring AI ACP Harness Client are documented here. The project follows
 <a href="https://semver.org/">Semantic Versioning</a> (MAJOR.MINOR.PATCH).</p>
 <h2 id="090-unreleased">[0.9.0] - Unreleased<a class="headerlink" href="#090-unreleased" title="Permanent link">&para;</a></h2>
+<h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The Codex runtime runs <code>@agentclientprotocol/codex-acp@2.13.0</code> by default, up from 2.12.0.
+  Set <code>spring.ai.acp.harness.runtimes.codex.package</code> to keep the earlier one.</li>
+<li>The ACP registry snapshot bundled in the jar now has goose 1.61.1 (from 1.61.0), codex-acp
+  2.13.0 (from 2.12.0) and OpenCode 2.4.3 (from 2.4.1). goose 1.61.1 fixes three high-severity
+  advisories (<a href="https://github.com/aaif-goose/goose/security/advisories/GHSA-422j-768j-jmgx">GHSA-422j-768j-jmgx</a>,
+  <a href="https://github.com/aaif-goose/goose/security/advisories/GHSA-5pvv-4hwj-j3mj">GHSA-5pvv-4hwj-j3mj</a>,
+  <a href="https://github.com/aaif-goose/goose/security/advisories/GHSA-48cx-gcc2-3hmh">GHSA-48cx-gcc2-3hmh</a>),
+  so an application that runs goose from its own install should move to 1.61.1 too. All three
+  passed their live contract suites at these versions, so the README's verified versions are now
+  these.</li>
+</ul>
 <h2 id="080-2026-11-25">[0.8.0] - 2026-11-25<a class="headerlink" href="#080-2026-11-25" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2210,7 +2257,7 @@
   prompt. See <a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/blob/main/docs/harness-client.md#between-turns">Between turns</a>
   (<a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/pull/39">#39</a>).</li>
 </ul>
-<h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
+<h3 id="changed_1">Changed<a class="headerlink" href="#changed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The Codex runtime runs <code>@agentclientprotocol/codex-acp@2.12.0</code> by default, up from 2.5.0. Set
   <code>spring.ai.acp.harness.runtimes.codex.package</code> to keep the earlier one. 2.12.0 passed its live
@@ -2248,7 +2295,7 @@
   as "Spring AI ACP Harness Client (SAAHC)" and uses it after that. Nothing technical is renamed:
   artifacts, packages, properties and types keep their names.</li>
 </ul>
-<h3 id="changed_1">Changed<a class="headerlink" href="#changed_1" title="Permanent link">&para;</a></h3>
+<h3 id="changed_2">Changed<a class="headerlink" href="#changed_2" title="Permanent link">&para;</a></h3>
 <ul>
 <li>ACP Java SDK 0.80.0 (<a href="https://github.com/spring-ai-community/spring-ai-acp-harness-client/issues/28">#28</a>).
   An application that uses the SDK's own types through this library meets its breaking changes;
@@ -2329,7 +2376,7 @@
   again before its caller hears that a turn ended, so a caller that goes straight on to the next
   turn never finds it busy.</li>
 </ul>
-<h3 id="changed_2">Changed<a class="headerlink" href="#changed_2" title="Permanent link">&para;</a></h3>
+<h3 id="changed_3">Changed<a class="headerlink" href="#changed_3" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Breaking:</strong> Java packages move from <code>org.springaicommunity.acp.*</code> to
   <code>org.springaicommunity.acp.harness.*</code>, to match the artifacts and the properties. Update your
@@ -2484,7 +2531,7 @@
   as a 503 instead of a 502 or 500.</li>
 </ul>
 <h2 id="050-2026-10-20">[0.5.0] - 2026-10-20<a class="headerlink" href="#050-2026-10-20" title="Permanent link">&para;</a></h2>
-<h3 id="changed_3">Changed<a class="headerlink" href="#changed_3" title="Permanent link">&para;</a></h3>
+<h3 id="changed_4">Changed<a class="headerlink" href="#changed_4" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Renamed from Spring AI ACP to <strong>Spring AI ACP Harness Client</strong>, ahead of moving to the Spring AI
   Community organisation. Every artifact moves from <code>spring-ai-acp-*</code> to
@@ -2539,7 +2586,7 @@
   refusal, such as an authorization server that is down, still keeps the token for next time.</li>
 </ul>
 <h2 id="040-2026-10-04">[0.4.0] - 2026-10-04<a class="headerlink" href="#040-2026-10-04" title="Permanent link">&para;</a></h2>
-<h3 id="changed_4">Changed<a class="headerlink" href="#changed_4" title="Permanent link">&para;</a></h3>
+<h3 id="changed_5">Changed<a class="headerlink" href="#changed_5" title="Permanent link">&para;</a></h3>
 <ul>
 <li>ACP Java SDK 0.18.0, with its Jackson 3 JSON module (<code>acp-json-jackson3</code>). The SDK no longer
   carries a JSON implementation in <code>acp-core</code>, and this library now uses Jackson 3 throughout, as
@@ -2586,7 +2633,7 @@
     <code>GOOSE_CLI_PATH</code>, and checks it at startup.</li>
 <li><code>AgentSettings.findModel()</code> returns the requested model, or empty when it is blank.</li>
 </ul>
-<h3 id="changed_5">Changed<a class="headerlink" href="#changed_5" title="Permanent link">&para;</a></h3>
+<h3 id="changed_6">Changed<a class="headerlink" href="#changed_6" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>AcpProperties</code> and its nested types are records, bound through their constructors. Code that
   reads them uses record accessors (<code>properties.model()</code>, <code>properties.pool().sessionTtl()</code>) in
