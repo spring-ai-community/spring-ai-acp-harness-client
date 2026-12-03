@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Java 21 or later** and **Spring Boot 4.1**.
+- **Java 21 or later** and **Spring Boot 4.2**.
 
 - **An agent you can run.** Spring AI ACP Harness Client (SAAHC) does not package agent binaries. For the compiled adapters:
 
