@@ -39,7 +39,7 @@ Parallel branches run in separate named sessions, so they do not wait for each o
 
 ## Types
 
-A `String` input is sent as is; any other input is sent as JSON, or as the text an `inputMapper(..)` writes. A `String` output is the agent's answer. Any other output type is asked for with a JSON schema and read from the answer, or from its last fenced block when the agent writes something before it. An answer that does not parse fails the run.
+A `String` input is sent as is; any other input is sent as JSON, or as the text an `inputMapper(..)` writes. A `String` output is the agent's answer. Any other output type is asked for with a JSON schema and read from the answer. Agents often say what they are about to do first, in the same message or in an earlier one, so when the whole answer is not the type it is read from the answer's last fenced block, or else from JSON that starts after a blank line, the earliest that parses. An answer that does not parse fails the run.
 
 ```java
 Agent<Ticket, List<Finding>> triage = AcpHarnessAgent.builder(client,

@@ -93,6 +93,9 @@ abstract class AcpHarnessAgentLiveSuite {
 	record Word(String word) {
 	}
 
+	record Note(String contents) {
+	}
+
 	@Test
 	void aTypedOutputIsReadFromARealAgentsAnswer() {
 		Agent<Trip, Plan> planner = AcpHarnessAgent.builder(client, Trip.class, Plan.class)
@@ -103,6 +106,20 @@ abstract class AcpHarnessAgentLiveSuite {
 
 		print("typed output", result.messages());
 		assertThat(result.output().steps()).isNotEmpty();
+	}
+
+	@Test
+	void aTypedOutputIsReadAfterTheAgentSaysWhatItWillDo() throws Exception {
+		// On a turn with a tool call, agents say what they are about to do before they
+		// answer, often in a message of its own; this asks for that sentence outright.
+		Files.writeString(workspace.resolve("notes.txt"), "the answer is 42\n");
+		Agent<String, Note> reader = AcpHarnessAgent.builder(client, String.class, Note.class).build();
+
+		AgentRunResult<Note> result = reader.result("First say in one short sentence what you are about to do. "
+				+ "Then use a tool to read the file notes.txt in the current directory and answer with its contents.");
+
+		print("typed output after a tool call", result.messages());
+		assertThat(result.output().contents()).contains("42");
 	}
 
 	@Test

@@ -126,6 +126,9 @@ public final class AcpHarnessAgent<I, O> extends AbstractAgent<I, O> {
 	/** The last fenced block of an answer, where an agent that narrates puts its JSON. */
 	private static final Pattern FENCED = Pattern.compile("```[a-zA-Z]*\\s*\\n(.*?)```", Pattern.DOTALL);
 
+	/** A blank line: where the client starts each of the agent's later messages. */
+	private static final Pattern BLANK_LINE = Pattern.compile("\\n[ \\t]*\\n");
+
 	/** Which ACP session a turn runs in. */
 	public enum SessionMode {
 
@@ -382,16 +385,9 @@ public final class AcpHarnessAgent<I, O> extends AbstractAgent<I, O> {
 			return converter.convert(answer);
 		}
 		catch (RuntimeException whole) {
-			// A coding agent tends to narrate before it answers: try its last fenced
-			// block.
-			Matcher fenced = FENCED.matcher(answer);
-			String last = null;
-			while (fenced.find()) {
-				last = fenced.group(1);
-			}
-			if (last != null) {
+			for (String candidate : fallbacks(answer)) {
 				try {
-					return converter.convert(last);
+					return converter.convert(candidate);
 				}
 				catch (RuntimeException ignored) {
 					// Reported below, with the whole answer's failure.
@@ -400,6 +396,33 @@ public final class AcpHarnessAgent<I, O> extends AbstractAgent<I, O> {
 			throw new RunException(context.getRunId(), new IllegalStateException("The answer of runtime '"
 					+ client.runtimeId() + "' could not be read as " + getOutputType().getType().getTypeName(), whole));
 		}
+	}
+
+	/**
+	 * Where else the output may be, when the whole answer is not it. A coding agent tends
+	 * to say what it is about to do before it answers, in the same message or in an
+	 * earlier one (which the client separates with a blank line). So: its last fenced
+	 * block, then JSON that starts after a blank line, the earliest first, so that the
+	 * whole of a value is tried before any part of it.
+	 */
+	static List<String> fallbacks(String answer) {
+		List<String> candidates = new ArrayList<>();
+		Matcher fenced = FENCED.matcher(answer);
+		String last = null;
+		while (fenced.find()) {
+			last = fenced.group(1);
+		}
+		if (last != null) {
+			candidates.add(last);
+		}
+		Matcher blank = BLANK_LINE.matcher(answer);
+		while (blank.find()) {
+			String rest = answer.substring(blank.end()).strip();
+			if (rest.startsWith("{") || rest.startsWith("[")) {
+				candidates.add(rest);
+			}
+		}
+		return candidates;
 	}
 
 	/**

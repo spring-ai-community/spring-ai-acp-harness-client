@@ -174,6 +174,42 @@ class AcpHarnessAgentWireTests {
 	}
 
 	@Test
+	@DisplayName("bare JSON in a message after the one that said what the agent would do is the output")
+	void readsTheOutputFromTheMessageAfterAPreface() {
+		// What goose, Codex and OpenCode do on a turn with a tool call: a message saying
+		// what they will do, the call, then the answer as a second message.
+		try (ScriptedAcpAgent scripted = ScriptedAcpAgent.builder()
+			.preface("I'll read the itinerary first.")
+			.toolCall("read")
+			.reply("{\"steps\": [\"pack\", \"go\"]}")
+			.build(); AcpHarnessClient client = connect(scripted)) {
+			Agent<Trip, Plan> agent = AcpHarnessAgent.builder(client, Trip.class, Plan.class).build();
+
+			assertThat(agent.result(new Trip("Paris", 3)).output()).isEqualTo(new Plan(List.of("pack", "go")));
+		}
+	}
+
+	@Test
+	@DisplayName("bare JSON after a blank line in the same message is the output")
+	void readsUnfencedJsonThatFollowsNarration() {
+		try (ScriptedAcpAgent scripted = ScriptedAcpAgent.builder()
+			.reply("Here is the plan.\n\nIt has two steps:\n\n{\"steps\": [\"pack\",\n\n\"go\"]}")
+			.build(); AcpHarnessClient client = connect(scripted)) {
+			Agent<Trip, Plan> agent = AcpHarnessAgent.builder(client, Trip.class, Plan.class).build();
+
+			assertThat(agent.result(new Trip("Paris", 3)).output()).isEqualTo(new Plan(List.of("pack", "go")));
+		}
+	}
+
+	@Test
+	void theFallbacksAreTheLastFencedBlockThenJsonAfterEachBlankLineEarliestFirst() {
+		String answer = "Plan:\n\n```json\n{\"steps\": []}\n```\n\nOr:\n\n{\"steps\":\n\n[\"go\"]}";
+
+		assertThat(AcpHarnessAgent.fallbacks(answer)).containsExactly("{\"steps\": []}\n", "{\"steps\":\n\n[\"go\"]}",
+				"[\"go\"]}");
+	}
+
+	@Test
 	void anAnswerThatIsNotTheOutputTypeFailsTheRunAndKeepsWhatTheAgentSaid() {
 		try (ScriptedAcpAgent scripted = ScriptedAcpAgent.builder().reply("no plan today").build();
 				AcpHarnessClient client = connect(scripted)) {
