@@ -3,7 +3,7 @@
 All notable changes to Spring AI ACP Harness Client are documented here. The project follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
-## [0.8.1] - Unreleased
+## [0.8.1] - 2026-12-03
 
 ### Changed
 
