@@ -364,7 +364,7 @@ public final class AcpHarnessTurn {
 	private static void record(AcpHarnessObservations.TurnRecording recording, AcpHarnessEvent event) {
 		switch (event) {
 			case AcpHarnessEvent.ToolCallStarted started -> recording.toolCallStarted(started.id(), started.title(),
-					started.kind() == null ? null : started.kind().name());
+					started.kind() == null ? null : started.kind().name(), tagOf(started.status().value()));
 			case AcpHarnessEvent.ToolCallUpdated updated -> recording.toolCallUpdated(updated.id(),
 					updated.status() == null ? null : tagOf(updated.status().value()));
 			case AcpHarnessEvent.UsageUpdated usage ->

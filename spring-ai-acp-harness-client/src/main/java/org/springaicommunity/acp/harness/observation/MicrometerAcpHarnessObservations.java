@@ -101,6 +101,11 @@ public class MicrometerAcpHarnessObservations implements AcpHarnessObservations 
 
 		@Override
 		public void toolCallStarted(String toolCallId, @Nullable String title, @Nullable String kind) {
+			toolCallStarted(toolCallId, title, kind, "PENDING");
+		}
+
+		@Override
+		public void toolCallStarted(String toolCallId, @Nullable String title, @Nullable String kind, String status) {
 			if (toolCallId == null) {
 				return;
 			}
@@ -119,6 +124,13 @@ public class MicrometerAcpHarnessObservations implements AcpHarnessObservations 
 			if (this.toolCalls.putIfAbsent(toolCallId, observation) == null) {
 				this.toolCallContexts.put(toolCallId, callContext);
 				observation.start();
+				// PENDING is ACP's default and no news, so an unfinished call keeps its
+				// "unfinished" tag. Anything else is a status like an update's: a call
+				// announced already over must not stay open, and timed, until the turn
+				// ends.
+				if (!"PENDING".equals(status)) {
+					toolCallUpdated(toolCallId, status);
+				}
 			}
 		}
 

@@ -103,6 +103,51 @@ class MicrometerAcpHarnessObservationsTests {
 	}
 
 	@Test
+	@DisplayName("a tool call announced already over is stopped at once, not when the turn ends")
+	void stopsAToolCallAnnouncedAlreadyOver() {
+		AcpHarnessObservations.TurnRecording turn = observations
+			.turnStarted(new AcpHarnessObservations.TurnContext("goose", "s", "m", false));
+
+		turn.toolCallStarted("t1", "Read the build file", "READ", "COMPLETED");
+		turn.toolCallStarted("t2", "Write the report", "EDIT", "FAILED");
+
+		// Before the turn ends: neither is waiting for it.
+		assertThat(meters.get("spring.ai.acp.harness.tool.call")
+			.tag("spring.ai.acp.harness.tool.status", "COMPLETED")
+			.timer()
+			.count()).isEqualTo(1);
+		assertThat(meters.get("spring.ai.acp.harness.tool.call")
+			.tag("spring.ai.acp.harness.tool.status", "FAILED")
+			.timer()
+			.count()).isEqualTo(1);
+
+		turn.completed("END_TURN");
+
+		assertThat(meters.find("spring.ai.acp.harness.tool.call")
+			.tag("spring.ai.acp.harness.tool.status", "unfinished")
+			.timer()).isNull();
+	}
+
+	@Test
+	@DisplayName("a pending tool call stays open until it finishes")
+	void keepsAPendingToolCallOpen() {
+		AcpHarnessObservations.TurnRecording turn = observations
+			.turnStarted(new AcpHarnessObservations.TurnContext("goose", "s", "m", false));
+
+		turn.toolCallStarted("t1", "Edit pom.xml", "EDIT", "PENDING");
+
+		assertThat(meters.find("spring.ai.acp.harness.tool.call").timer()).isNull();
+
+		turn.toolCallUpdated("t1", "IN_PROGRESS");
+		turn.toolCallUpdated("t1", "COMPLETED");
+
+		assertThat(meters.get("spring.ai.acp.harness.tool.call")
+			.tag("spring.ai.acp.harness.tool.status", "COMPLETED")
+			.timer()
+			.count()).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("a tool call the turn outlived is still stopped, tagged unfinished")
 	void closesToolCallsTheAgentNeverFinished() {
 		// A cancelled turn produces one of these every time: the agent announced a call

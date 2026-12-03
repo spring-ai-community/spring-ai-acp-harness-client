@@ -64,6 +64,20 @@ public interface AcpHarnessObservations {
 		}
 
 		/**
+		 * A tool call the agent announced, with the status it was announced with.
+		 *
+		 * <p>
+		 * Usually {@code PENDING}: announced, not yet running. A terminal status means
+		 * the agent reported the call only once it was over, so its observation both
+		 * starts and ends here. Delegates to the three-argument form, so a recording
+		 * written before the status was passed keeps working.
+		 * @param status the announced status, upper case like {@link #toolCallUpdated}'s
+		 */
+		default void toolCallStarted(String toolCallId, @Nullable String title, @Nullable String kind, String status) {
+			toolCallStarted(toolCallId, title, kind);
+		}
+
+		/**
 		 * A tool call's status changed; terminal statuses end its observation.
 		 * @param status the new status, or null when the update carried none
 		 */

@@ -26,13 +26,29 @@ public sealed interface AcpHarnessEvent {
 	}
 
 	/**
-	 * A tool invocation has started.
+	 * The agent announced a tool call.
+	 *
+	 * <p>
+	 * Announced, not necessarily running: ACP starts a call as {@code pending} while its
+	 * input is still streaming or it waits for permission, which under
+	 * {@code permissions.policy: ask} is a person deciding, and the call may yet be
+	 * refused. {@code status} says which. A {@link ToolCallUpdated} reports the call
+	 * starting to run, and its end.
 	 *
 	 * @param title the agent's description of the call, or null when it gave none
 	 * @param kind what sort of operation the call is, or null when the agent did not say
+	 * @param status the status the call was announced with: {@code pending} when the
+	 * agent gave none, which is ACP's default; possibly already {@code completed} or
+	 * {@code failed}, for a call the agent reports only once it is over
 	 */
-	record ToolCallStarted(String id, @Nullable String title,
-			AcpSchema.@Nullable ToolKind kind) implements AcpHarnessEvent {
+	record ToolCallStarted(String id, @Nullable String title, AcpSchema.@Nullable ToolKind kind,
+			AcpSchema.ToolCallStatus status) implements AcpHarnessEvent {
+
+		/** A call announced as {@code pending}, ACP's default. */
+		public ToolCallStarted(String id, @Nullable String title, AcpSchema.@Nullable ToolKind kind) {
+			this(id, title, kind, AcpSchema.ToolCallStatus.PENDING);
+		}
+
 	}
 
 	/**

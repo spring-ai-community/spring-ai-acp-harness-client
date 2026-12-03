@@ -109,6 +109,10 @@ public class ConsoleRenderer {
 				String title = call.title() == null || call.title().isBlank() ? "tool call" : call.title().strip();
 				toolTitles.put(call.id(), title);
 				line(styled("  → " + title, DIM));
+				// An agent may report a call only once it is over, failed included.
+				if (AcpSchema.ToolCallStatus.FAILED.equals(call.status())) {
+					line(styled("  ✗ " + title + " failed", WARNING));
+				}
 			}
 			case AcpHarnessEvent.ToolCallUpdated update -> {
 				if (AcpSchema.ToolCallStatus.FAILED.equals(update.status())) {

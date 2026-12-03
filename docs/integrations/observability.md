@@ -16,4 +16,6 @@ The names follow Spring AI's rule: an OpenTelemetry GenAI key where one means th
 | `spring.ai.acp.harness.turn` | `spring.ai.kind`, `spring.ai.acp.harness.runtime`, `gen_ai.response.model`, `spring.ai.acp.harness.session.kind`, `spring.ai.acp.harness.outcome` | `spring.ai.acp.harness.session.name`, `.context.used`, `.context.size`, `.cost` |
 | `spring.ai.acp.harness.tool.call` | `spring.ai.kind`, `spring.ai.acp.harness.runtime`, `spring.ai.acp.harness.tool.kind`, `spring.ai.acp.harness.tool.status` | `spring.ai.acp.harness.tool.title`, `spring.ai.acp.harness.tool.id` |
 
+A tool call is timed from when the agent announces it to its `COMPLETED` or `FAILED` status. That includes any time it spends `PENDING`, waiting for its input or for permission, which under `permissions.policy: ask` is a person deciding. A call the agent announces already over is timed at zero rather than left open until the turn ends.
+
 The ACP specification defines no telemetry of its own. It does reserve `traceparent`, `tracestate` and `baggage` inside `_meta` for W3C trace context, which this client does not yet send.

@@ -39,8 +39,8 @@ public final class AcpHarnessEventMapper {
 				String text = isReplay(c.meta()) ? null : text(c.content());
 				yield text == null ? null : new AcpHarnessEvent.Thought(text);
 			}
-			case AcpSchema.ToolCall c ->
-				isReplay(c.meta()) ? null : new AcpHarnessEvent.ToolCallStarted(c.toolCallId(), c.title(), c.kind());
+			case AcpSchema.ToolCall c -> isReplay(c.meta()) ? null
+					: new AcpHarnessEvent.ToolCallStarted(c.toolCallId(), c.title(), c.kind(), announced(c.status()));
 			case AcpSchema.ToolCallUpdateNotification c -> isReplay(c.meta()) ? null
 					: new AcpHarnessEvent.ToolCallUpdated(c.toolCallId(), c.status(), c.content());
 			case AcpSchema.Plan c -> new AcpHarnessEvent.PlanUpdated(entries(c.entries()));
@@ -59,6 +59,14 @@ public final class AcpHarnessEventMapper {
 	 */
 	private static @Nullable String text(AcpSchema.@Nullable ContentBlock content) {
 		return content instanceof AcpSchema.TextContent t && t.text() != null && !t.text().isEmpty() ? t.text() : null;
+	}
+
+	/**
+	 * A new call's status, {@code pending} when the agent sent none: ACP's default, for a
+	 * call announced and not yet running.
+	 */
+	private static AcpSchema.ToolCallStatus announced(AcpSchema.@Nullable ToolCallStatus status) {
+		return status == null ? AcpSchema.ToolCallStatus.PENDING : status;
 	}
 
 	private static boolean isReplay(@Nullable Map<String, Object> meta) {

@@ -48,6 +48,29 @@ class AcpHarnessEventMapperTests {
 	}
 
 	@Test
+	void aToolCallCarriesTheStatusItWasAnnouncedWith() {
+		AcpSchema.SessionUpdate running = new AcpSchema.ToolCall("tool_call", "t1", "shell · ls", null,
+				AcpSchema.ToolKind.EXECUTE, AcpSchema.ToolCallStatus.IN_PROGRESS, List.of(), List.of(), null, null,
+				null);
+
+		assertThat(AcpHarnessEventMapper.map(running)).isEqualTo(new AcpHarnessEvent.ToolCallStarted("t1", "shell · ls",
+				AcpSchema.ToolKind.EXECUTE, AcpSchema.ToolCallStatus.IN_PROGRESS));
+	}
+
+	/**
+	 * ACP gives a new tool call a status, {@code pending} by default: announced, not
+	 * running, and perhaps waiting for a person to allow it.
+	 */
+	@Test
+	void aToolCallAnnouncedWithoutAStatusIsPending() {
+		AcpSchema.SessionUpdate announced = new AcpSchema.ToolCall("tool_call", "t1", "Edit pom.xml", null,
+				AcpSchema.ToolKind.EDIT, null, List.of(), List.of(), null, null, null);
+
+		assertThat(AcpHarnessEventMapper.map(announced)).isInstanceOfSatisfying(AcpHarnessEvent.ToolCallStarted.class,
+				started -> assertThat(started.status()).isEqualTo(AcpSchema.ToolCallStatus.PENDING));
+	}
+
+	@Test
 	void skipsContentBlocksThatCarryNoText() {
 		AcpSchema.SessionUpdate image = new AcpSchema.AgentMessageChunk(
 				new AcpSchema.ImageContent("image", "data", "image/png", null, null, null));

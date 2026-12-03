@@ -48,6 +48,14 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ### Fixed
 
+- `AcpHarnessEvent.ToolCallStarted` carries the status the agent announced the call with, so a
+  call that is not running yet is no longer indistinguishable from one that is. ACP starts a
+  call as `pending` while its input streams in or it waits for permission, where it may still be
+  refused; a missing status reads as `PENDING`, ACP's default. The three-argument constructor
+  remains and means `PENDING`. A call announced already `completed` or `failed` now ends its
+  tool call observation at once, where it used to stay open, and be timed, until the turn
+  ended. `AcpHarnessObservations.TurnRecording` gains a `toolCallStarted` overload with the
+  status, which defaults to the old one.
 - An answer given in several messages no longer runs them together. goose, Codex and OpenCode
   often say what they are about to do, run a tool, then answer in a second message, and
   `content()` returned `I'll read notes.txt.the answer is 42`. Each later message's first
