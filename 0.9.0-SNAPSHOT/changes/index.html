@@ -2411,6 +2411,14 @@
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>AcpHarnessEvent.ToolCallStarted</code> carries the status the agent announced the call with, so a
+  call that is not running yet is no longer indistinguishable from one that is. ACP starts a
+  call as <code>pending</code> while its input streams in or it waits for permission, where it may still be
+  refused; a missing status reads as <code>PENDING</code>, ACP's default. The three-argument constructor
+  remains and means <code>PENDING</code>. A call announced already <code>completed</code> or <code>failed</code> now ends its
+  tool call observation at once, where it used to stay open, and be timed, until the turn
+  ended. <code>AcpHarnessObservations.TurnRecording</code> gains a <code>toolCallStarted</code> overload with the
+  status, which defaults to the old one.</li>
 <li>An answer given in several messages no longer runs them together. goose, Codex and OpenCode
   often say what they are about to do, run a tool, then answer in a second message, and
   <code>content()</code> returned <code>I'll read notes.txt.the answer is 42</code>. Each later message's first

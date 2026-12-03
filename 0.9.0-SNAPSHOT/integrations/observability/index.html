@@ -1473,6 +1473,7 @@
 </tr>
 </tbody>
 </table>
+<p>A tool call is timed from when the agent announces it to its <code>COMPLETED</code> or <code>FAILED</code> status. That includes any time it spends <code>PENDING</code>, waiting for its input or for permission, which under <code>permissions.policy: ask</code> is a person deciding. A call the agent announces already over is timed at zero rather than left open until the turn ends.</p>
 <p>The ACP specification defines no telemetry of its own. It does reserve <code>traceparent</code>, <code>tracestate</code> and <code>baggage</code> inside <code>_meta</code> for W3C trace context, which this client does not yet send.</p>
 
 
