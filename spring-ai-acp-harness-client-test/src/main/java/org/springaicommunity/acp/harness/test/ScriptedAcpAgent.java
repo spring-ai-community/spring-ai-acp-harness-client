@@ -155,6 +155,27 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 	}
 
 	/**
+	 * What each prompt said, in order: the text of its text blocks, joined. What a test
+	 * asserts when the question is what the client chose to send, not that it sent.
+	 */
+	public List<String> promptTexts() {
+		return prompts.stream().map(params -> {
+			Object blocks = asMap(params).get("prompt");
+			if (!(blocks instanceof List<?> list)) {
+				return "";
+			}
+			StringBuilder text = new StringBuilder();
+			list.forEach(block -> {
+				Object part = asMap(block).get("text");
+				if (part != null) {
+					text.append(part);
+				}
+			});
+			return text.toString();
+		}).toList();
+	}
+
+	/**
 	 * How many prompts arrived for a session whose previous prompt was still unanswered —
 	 * a client that started the next turn before the agent finished the last.
 	 */
@@ -469,6 +490,8 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 				notify(sessionId,
 						Map.of("sessionUpdate", "scripted_future_update", "info", Map.of("title", "scripted")));
 			}
+			script.thoughts.forEach(text -> notify(sessionId,
+					Map.of("sessionUpdate", "agent_thought_chunk", "content", Map.of("type", "text", "text", text))));
 			script.toolCalls.forEach(tool -> {
 				notify(sessionId, Map.of("sessionUpdate", "tool_call", "toolCallId", tool, "title", tool, "kind",
 						"other", "status", "pending", "rawInput", Map.of("toolName", tool)));
@@ -619,6 +642,8 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		private final List<String> toolCalls = new ArrayList<>();
 
+		private final List<String> thoughts = new ArrayList<>();
+
 		private final List<String> providerIds = new ArrayList<>();
 
 		private final List<String> sessionOperations = new ArrayList<>();
@@ -721,6 +746,12 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		/** The assistant text, one {@code agent_message_chunk} per argument. */
 		public Builder reply(String... chunks) {
 			reply = List.of(chunks);
+			return this;
+		}
+
+		/** Emit {@code agent_thought_chunk}s before the tool calls and the reply. */
+		public Builder thought(String... chunks) {
+			thoughts.addAll(List.of(chunks));
 			return this;
 		}
 

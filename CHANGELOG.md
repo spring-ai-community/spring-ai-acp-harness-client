@@ -5,6 +5,16 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ## [0.9.0] - Unreleased
 
+### Added
+
+- `spring-ai-acp-harness-client-agent`: `AcpHarnessAgent`, an ACP coding agent as a
+  [Spring AI Agent](https://github.com/spring-projects-experimental/spring-ai-agent) `Agent<I, O>`.
+  An agent can be a graph node, a subagent, a parallel branch or a tool. Typed input and output,
+  throwaway or named ACP sessions sent only what they have not heard, text and thoughts streamed
+  as `ModelFrameEvent`s, other activity as `AcpHarnessAgentEvent`s, the caller carried as an
+  attribute, and cancellation as `session/cancel`. Spring AI Agent is incubating, so it is pinned
+  at 0.8.0.
+
 ### Changed
 
 - ACP Java SDK 0.83.0, up from 0.80.0. Its

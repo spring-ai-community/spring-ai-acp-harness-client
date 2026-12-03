@@ -69,6 +69,7 @@ nav:
     - Permissions and the Workspace: configuration/permissions.md
   - Integrations:
     - Spring AI ChatModel: integrations/spring-ai.md
+    - Spring AI Agent: integrations/spring-ai-agent.md
     - HTTP Endpoint: integrations/http-endpoint.md
     - Terminal Console: integrations/console.md
     - Observability: integrations/observability.md

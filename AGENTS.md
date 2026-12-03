@@ -118,6 +118,12 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
   directly: `TerminalBuilder` over streams opens a pty whose output is pumped asynchronously.
 - **spring-ai-acp-harness-client-chatmodel**: `AcpChatModel` adapter (a named session sends only unheard messages;
   unnamed sends full history).
+- **spring-ai-acp-harness-client-agent**: `AcpHarnessAgent`, a Spring AI Agent (incubating, pinned exactly)
+  over the client. `NAMED` sessions send what follows the last answer *they* appended, tagged by
+  `SESSION_METADATA`, not the last assistant message: in a graph that is often another agent's.
+  Events are published on the agent thread (a blocking iterator), so cancelling the run interrupts
+  it and Reactor cancels the turn. Session names are sanitised plus a digest, because run session
+  ids and context paths (`reviews[security]/`) are not valid names. No auto-configuration.
 - **spring-ai-acp-harness-client-test**: `AcpHarnessRuntimeContract` (the real definition of the abstraction,
   extended once per adapter), `AcpHarnessProbe` (gates suites on a real session, not `--version`),
   `ScriptedAcpAgent` (fake agent speaking raw JSON-RPC over the SDK's in-memory transport).
