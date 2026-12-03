@@ -492,14 +492,14 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 			}
 			script.thoughts.forEach(text -> notify(sessionId,
 					Map.of("sessionUpdate", "agent_thought_chunk", "content", Map.of("type", "text", "text", text))));
+			script.preface.forEach(text -> notify(sessionId, messageChunk(text, "scripted-preface")));
 			script.toolCalls.forEach(tool -> {
 				notify(sessionId, Map.of("sessionUpdate", "tool_call", "toolCallId", tool, "title", tool, "kind",
 						"other", "status", "pending", "rawInput", Map.of("toolName", tool)));
 				notify(sessionId,
 						Map.of("sessionUpdate", "tool_call_update", "toolCallId", tool, "status", "completed"));
 			});
-			script.reply.forEach(text -> notify(sessionId,
-					Map.of("sessionUpdate", "agent_message_chunk", "content", Map.of("type", "text", "text", text))));
+			script.reply.forEach(text -> notify(sessionId, messageChunk(text, "scripted-reply")));
 		});
 
 		Mono<Void> permission = script.permissionFor == null ? Mono.empty()
@@ -551,6 +551,20 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		permissionAnswers.add("selected".equals(answer.get("outcome")) ? String.valueOf(answer.get("optionId"))
 				: String.valueOf(answer.get("outcome")));
 		waiting.tryEmitEmpty();
+	}
+
+	/**
+	 * An {@code agent_message_chunk}, carrying {@code messageId} unless the script turned
+	 * message ids off.
+	 */
+	private Map<String, Object> messageChunk(String text, String messageId) {
+		Map<String, Object> chunk = new LinkedHashMap<>();
+		chunk.put("sessionUpdate", "agent_message_chunk");
+		chunk.put("content", Map.of("type", "text", "text", text));
+		if (script.messageIds) {
+			chunk.put("messageId", messageId);
+		}
+		return chunk;
 	}
 
 	private void notify(String sessionId, Map<String, Object> update) {
@@ -654,6 +668,10 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		private List<String> reply = List.of("ok");
 
+		private final List<String> preface = new ArrayList<>();
+
+		private boolean messageIds = true;
+
 		private String name = "scripted";
 
 		private String version = "0.0.0";
@@ -746,6 +764,25 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		/** The assistant text, one {@code agent_message_chunk} per argument. */
 		public Builder reply(String... chunks) {
 			reply = List.of(chunks);
+			return this;
+		}
+
+		/**
+		 * A message before the tool calls, one {@code agent_message_chunk} per argument,
+		 * as goose, Codex and OpenCode send when they say what they are about to do. It
+		 * carries its own {@code messageId}, distinct from the reply's.
+		 */
+		public Builder preface(String... chunks) {
+			preface.addAll(List.of(chunks));
+			return this;
+		}
+
+		/**
+		 * Whether message chunks carry a {@code messageId} (the default), which ACP
+		 * leaves optional.
+		 */
+		public Builder messageIds(boolean sends) {
+			this.messageIds = sends;
 			return this;
 		}
 

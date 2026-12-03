@@ -34,6 +34,16 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   - `spring-ai-acp-harness-client-test` no longer depends on `acp-test`: `ScriptedAcpAgent` uses
     the in-process transport acp-core now ships, which also keeps Jackson 2 off its classpath.
 
+### Fixed
+
+- An answer given in several messages no longer runs them together. goose, Codex and OpenCode
+  often say what they are about to do, run a tool, then answer in a second message, and
+  `content()` returned `I'll read notes.txt.the answer is 42`. Each later message's first
+  `Text` (and `Thought`) now starts with a blank line. A message starts where ACP's `messageId`
+  changes, which all three send, or, for an agent that sends none, where text resumes after a
+  tool call. This reaches everything that joins the text: `content()`, `AcpChatModel`,
+  `AcpHarnessAgent`, the console and the HTTP endpoint.
+
 ## [0.8.1] - 2026-12-03
 
 ### Changed
