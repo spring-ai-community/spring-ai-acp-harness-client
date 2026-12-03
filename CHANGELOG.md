@@ -5,6 +5,8 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ## [0.9.0] - Unreleased
 
+## [0.8.1] - 2026-12-03
+
 ### Changed
 
 - Spring Boot 4.2.0 (from 4.1.1) and Spring AI 2.1.0 (from 2.0.1). Boot 4.2 brings Spring
