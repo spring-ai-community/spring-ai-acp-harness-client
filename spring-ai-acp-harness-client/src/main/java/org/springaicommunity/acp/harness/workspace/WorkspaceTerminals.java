@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.Validation;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -25,12 +26,14 @@ import reactor.core.scheduler.Schedulers;
  * Answers the {@code terminal/*} methods by running commands inside the workspace.
  *
  * <p>
- * Four things keep this from being a remote shell with extra steps. The command must be
+ * Five things keep this from being a remote shell with extra steps. The command must be
  * permitted by {@link TerminalAccess}; its working directory goes through
- * {@link WorkspaceJail}, so an agent cannot run {@code rm} one directory up; output is
- * captured into a bounded buffer and reported {@code truncated} rather than growing
- * without limit; and every process this class started is killed when it is closed, so a
- * turn that abandons a terminal does not leak one.
+ * {@link WorkspaceJail}, so an agent cannot run {@code rm} one directory up; it sees no
+ * more of this JVM's environment than {@link EnvironmentSettings} lets the agent see, so
+ * a terminal is not the way around that; output is captured into a bounded buffer and
+ * reported {@code truncated} rather than growing without limit; and every process this
+ * class started is killed when it is closed, so a turn that abandons a terminal does not
+ * leak one.
  *
  * <p>
  * Output is drained on a virtual thread per terminal, which is not optional: a child
@@ -45,13 +48,24 @@ public final class WorkspaceTerminals implements AutoCloseable {
 
 	private final TerminalAccess access;
 
+	private final EnvironmentSettings environment;
+
 	private final Map<String, Terminal> terminals = new ConcurrentHashMap<>();
 
 	private final AtomicLong ids = new AtomicLong();
 
 	public WorkspaceTerminals(WorkspaceJail jail, TerminalAccess access) {
+		this(jail, access, EnvironmentSettings.inherited());
+	}
+
+	/**
+	 * @param environment how much of this JVM's environment a command starts with, before
+	 * the variables the agent asked for
+	 */
+	public WorkspaceTerminals(WorkspaceJail jail, TerminalAccess access, EnvironmentSettings environment) {
 		this.jail = jail;
 		this.access = access == null ? TerminalAccess.disabled() : access;
+		this.environment = environment == null ? EnvironmentSettings.inherited() : environment;
 	}
 
 	public Mono<AcpSchema.CreateTerminalResponse> create(AcpSchema.CreateTerminalRequest request) {
@@ -71,7 +85,7 @@ public final class WorkspaceTerminals implements AutoCloseable {
 					: Math.min(request.outputByteLimit(), access.outputByteLimit());
 
 			String id = "term-" + ids.incrementAndGet();
-			Terminal terminal = Terminal.start(id, request, cwd, limit);
+			Terminal terminal = Terminal.start(id, request, cwd, limit, environment);
 			terminals.put(id, terminal);
 			logger.debug("Started terminal {} running '{}' in {}", id, request.command(), cwd);
 			return new AcpSchema.CreateTerminalResponse(id);
@@ -158,7 +172,8 @@ public final class WorkspaceTerminals implements AutoCloseable {
 			this.byteLimit = byteLimit;
 		}
 
-		private static Terminal start(String id, AcpSchema.CreateTerminalRequest request, Path cwd, long byteLimit) {
+		private static Terminal start(String id, AcpSchema.CreateTerminalRequest request, Path cwd, long byteLimit,
+				EnvironmentSettings environment) {
 			List<String> command = new ArrayList<>();
 			command.add(request.command());
 			if (request.args() != null) {
@@ -166,6 +181,7 @@ public final class WorkspaceTerminals implements AutoCloseable {
 			}
 
 			ProcessBuilder builder = new ProcessBuilder(command).directory(cwd.toFile());
+			environment.narrow(builder.environment());
 			if (request.env() != null) {
 				request.env().forEach(variable -> {
 					Validation.requireEnvName(variable.name());

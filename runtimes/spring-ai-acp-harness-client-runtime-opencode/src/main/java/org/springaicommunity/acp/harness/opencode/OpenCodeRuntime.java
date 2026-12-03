@@ -289,6 +289,15 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 		return meta != null && meta.get(CHILD_SESSION_META) != null;
 	}
 
+	/**
+	 * OpenCode reads its configuration from {@code OPENCODE_*}, such as
+	 * {@code OPENCODE_CONFIG}.
+	 */
+	@Override
+	public List<String> environmentPassThrough() {
+		return List.of("OPENCODE_*");
+	}
+
 	private Map<String, String> environment(AcpHarnessSettings settings) {
 		Map<String, String> defaults = configFor(settings).isEmpty() ? Map.of()
 				: Map.of(CONFIG_ENV, configFile(settings).toString());

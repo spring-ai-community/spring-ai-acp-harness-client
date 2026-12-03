@@ -14,11 +14,13 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Restarts: a process that became ready and died is replaced once, and one that never
@@ -31,6 +33,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @DisabledOnOs(OS.WINDOWS)
 class AcpHarnessProcessSupervisorTests {
+
+	private static final String APPLICATION_SECRET = "ACP_HARNESS_TEST_APPLICATION_SECRET";
 
 	@TempDir
 	Path tempDir;
@@ -116,6 +120,42 @@ class AcpHarnessProcessSupervisorTests {
 	 * A supervisor whose agent runs {@code behaviour} with {@code $n} set to the number
 	 * of spawns before it.
 	 */
+	@Test
+	void anIsolatedAgentStartsWithoutTheApplicationsSecrets() throws Exception {
+		assumeTrue(System.getenv(APPLICATION_SECRET) != null,
+				APPLICATION_SECRET + " is set by the build's surefire configuration");
+		Path dump = tempDir.resolve("env.txt");
+		Path script = tempDir.resolve("env-agent.sh");
+		Files.writeString(script, """
+				#!/bin/sh
+				env > "$1"
+				exec sleep 60
+				""");
+		AcpHarnessLaunchSpec.ManagedProcess spec = new AcpHarnessLaunchSpec.ManagedProcess("/bin/sh",
+				List.of(script.toString(), dump.toString()), Map.of("SET_BY_ADAPTER", "yes"), null,
+				Duration.ofSeconds(5));
+		AcpHarnessProcessSupervisor supervisor = new AcpHarnessProcessSupervisor("probe", spec, 0,
+				EnvironmentSettings.isolated(List.of()));
+		try {
+			supervisor.start();
+			awaitTrue("the agent to write its environment", () -> Files.exists(dump), Duration.ofSeconds(5));
+			// The file exists as soon as the shell opens it; wait for env to finish.
+			awaitTrue("the dump to be complete", () -> {
+				try {
+					return Files.readString(dump).contains("SET_BY_ADAPTER=yes");
+				}
+				catch (IOException ex) {
+					return false;
+				}
+			}, Duration.ofSeconds(5));
+
+			assertThat(Files.readString(dump)).contains("PATH=").doesNotContain(APPLICATION_SECRET);
+		}
+		finally {
+			supervisor.close();
+		}
+	}
+
 	private AcpHarnessProcessSupervisor supervisor(String behaviour, int maxRestarts) throws IOException {
 		log = tempDir.resolve("spawns.log");
 		Path script = tempDir.resolve("agent.sh");

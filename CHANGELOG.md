@@ -14,8 +14,20 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   as `ModelFrameEvent`s, other activity as `AcpHarnessAgentEvent`s, the caller carried as an
   attribute, and cancellation as `session/cancel`. Spring AI Agent is incubating, so it is pinned
   at 0.8.0.
+- `spring.ai.acp.harness.environment.inherit` and `.pass-through`: keep the application's own
+  environment, and the secrets on it, away from the agent. With `inherit: false` the agent starts
+  from a baseline (`PATH`, `HOME`, locale, temp and XDG directories, CA certificate paths), the
+  variables its adapter declares as the agent's own (`AcpHarnessRuntime.environmentPassThrough`:
+  `GOOSE_*`, `CODEX_HOME`, `OPENCODE_*`) and the names passed through, plus what the adapter and
+  the `env` block set, as before. The rule covers stdio agents, supervised servers and the
+  commands an agent runs through `terminal/*`, which run in the application's own process. The
+  default stays `true`, so nothing changes until an application opts in.
 
 ### Changed
+
+- `AcpHarnessSettings` has a new `environment` component, after `terminal`. Code that calls its
+  canonical constructor must pass one (`EnvironmentSettings.inherited()` keeps the old
+  behaviour); the builder is unaffected.
 
 - ACP Java SDK 0.83.0, up from 0.80.0. Its
   [CHANGELOG](https://github.com/agentclientprotocol/java-sdk/blob/v0.83.0/CHANGELOG.md) lists

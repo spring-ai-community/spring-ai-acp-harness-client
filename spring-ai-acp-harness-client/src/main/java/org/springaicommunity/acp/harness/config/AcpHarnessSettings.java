@@ -35,6 +35,8 @@ import org.springaicommunity.acp.harness.workspace.TerminalAccess;
  * {@link FileSystemAccess} and {@link TerminalAccess} are portable in the same sense but
  * point the other way: they say what the agent may ask <em>this</em> client to do, not
  * what this client asks of the agent. Both are off by default.
+ * {@link EnvironmentSettings} is the same kind of decision, how much of this process the
+ * agent can see, and for compatibility its default is all of it.
  *
  * <p>
  * {@link ProtocolSettings} sits under all three: it decides which ACP version the
@@ -43,8 +45,8 @@ import org.springaicommunity.acp.harness.workspace.TerminalAccess;
 public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHome, Duration timeout,
 		@Nullable String model, ProviderSpec provider, @Nullable String mode, List<McpServerSpec> mcpServers,
 		McpSettings mcp, List<SkillSpec> skills, PermissionPolicy permissions, FileSystemAccess filesystem,
-		TerminalAccess terminal, OnUnsupported onUnsupported, Duration sessionTtl, PoolSettings pool,
-		RuntimeOptions runtimeOptions, ProtocolSettings protocol) {
+		TerminalAccess terminal, EnvironmentSettings environment, OnUnsupported onUnsupported, Duration sessionTtl,
+		PoolSettings pool, RuntimeOptions runtimeOptions, ProtocolSettings protocol) {
 
 	public static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(5);
 
@@ -74,6 +76,7 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 		permissions = permissions == null ? PermissionPolicy.deny() : permissions;
 		filesystem = filesystem == null ? FileSystemAccess.none() : filesystem;
 		terminal = terminal == null ? TerminalAccess.disabled() : terminal;
+		environment = environment == null ? EnvironmentSettings.inherited() : environment;
 		onUnsupported = onUnsupported == null ? OnUnsupported.WARN : onUnsupported;
 		provider = provider == null ? ProviderSpec.none() : provider;
 		runtimeOptions = runtimeOptions == null ? RuntimeOptions.empty() : runtimeOptions;
@@ -121,7 +124,7 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 				options.model() != null ? options.model() : model,
 				options.provider() != null ? provider.withId(options.provider()) : provider,
 				options.mode() != null ? options.mode() : mode, mcpServers, mcp, skills, permissions, filesystem,
-				terminal, onUnsupported, sessionTtl, pool, runtimeOptions, protocol);
+				terminal, environment, onUnsupported, sessionTtl, pool, runtimeOptions, protocol);
 	}
 
 	public static final class Builder {
@@ -151,6 +154,8 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 		private FileSystemAccess filesystem = FileSystemAccess.none();
 
 		private TerminalAccess terminal = TerminalAccess.disabled();
+
+		private EnvironmentSettings environment = EnvironmentSettings.inherited();
 
 		private OnUnsupported onUnsupported = OnUnsupported.WARN;
 
@@ -226,6 +231,11 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 			return this;
 		}
 
+		public Builder environment(EnvironmentSettings environment) {
+			this.environment = environment;
+			return this;
+		}
+
 		public Builder onUnsupported(OnUnsupported onUnsupported) {
 			this.onUnsupported = onUnsupported;
 			return this;
@@ -261,7 +271,7 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 			return new AcpHarnessSettings(runtime, workspace,
 					runtimeHome == null ? defaultRuntimeHome(runtime) : runtimeHome,
 					timeout == null ? DEFAULT_TIMEOUT : timeout, model, provider, mode, mcpServers, mcp, skills,
-					permissions, filesystem, terminal, onUnsupported,
+					permissions, filesystem, terminal, environment, onUnsupported,
 					sessionTtl == null ? DEFAULT_SESSION_TTL : sessionTtl, pool, runtimeOptions, protocol);
 		}
 

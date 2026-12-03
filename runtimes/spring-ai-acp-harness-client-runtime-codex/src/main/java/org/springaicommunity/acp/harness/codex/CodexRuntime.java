@@ -388,6 +388,15 @@ public class CodexRuntime implements AcpHarnessRuntime {
 		return ToolNames.fromRawInput(toolCall);
 	}
 
+	/**
+	 * {@code CODEX_HOME}, which {@link #inheritedHome} reads: an isolated Codex that lost
+	 * it would look for its sign-in somewhere other than where this adapter does.
+	 */
+	@Override
+	public List<String> environmentPassThrough() {
+		return List.of(HOME_ENV);
+	}
+
 	private Map<String, String> environment(AcpHarnessSettings settings) {
 		Path home = homeFor(settings);
 		Map<String, String> homeEnv = home == null ? Map.of() : Map.of(HOME_ENV, home.toString());

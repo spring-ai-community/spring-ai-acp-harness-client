@@ -41,7 +41,7 @@ All properties live under `spring.ai.acp.harness` (or at the top level of a file
 | `spring.ai.acp.harness.mcp.oauth.allow-loopback` | `false` | Allow http/loopback OAuth endpoints (development only). |
 | `spring.ai.acp.harness.skills[n].name`, `.path`, `.url`, `.ref`, `.token`, `.sha256` | — | See [Skill properties](configuration/skills.md#skill-properties). |
 
-## Permissions, filesystem, terminal
+## Permissions, filesystem, terminal, environment
 
 | Property | Default | Description |
 | --- | --- | --- |
@@ -54,6 +54,8 @@ All properties live under `spring.ai.acp.harness` (or at the top level of a file
 | `spring.ai.acp.harness.terminal.output-limit` | `1MB` | Output kept per terminal. |
 | `spring.ai.acp.harness.terminal.command-timeout` | `5m` | Kill a command after this. |
 | `spring.ai.acp.harness.terminal.max-concurrent` | `8` | Terminals per connection. |
+| `spring.ai.acp.harness.environment.inherit` | `true` | Start the agent, and its terminals, with the JVM's whole environment. `false` passes only a baseline, the adapter's own variables and `pass-through`; see [What the agent sees of your environment](configuration/permissions.md#what-the-agent-sees-of-your-environment). |
+| `spring.ai.acp.harness.environment.pass-through` | `[]` | Further variable names to pass when `inherit` is `false`. A trailing `*` matches by prefix. |
 
 ## Pool, endpoint, protocol, integrations
 
