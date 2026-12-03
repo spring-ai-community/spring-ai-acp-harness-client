@@ -65,6 +65,10 @@ public final class PendingPermissions {
 			}
 			return request.answer.asMono()
 				.map(AcpSchema.RequestPermissionResponse::new)
+				// acp-core 0.81+ answers a session's open requests itself on
+				// session/cancel and disposes this subscription, before withdraw runs
+				// and would find the request: the person deciding is interrupted here.
+				.doOnCancel(request::withdraw)
 				.doFinally(signal -> pending.computeIfPresent(sessionId, (id, requests) -> {
 					requests.remove(request);
 					return requests.isEmpty() ? null : requests;

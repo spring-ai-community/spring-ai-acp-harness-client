@@ -31,6 +31,7 @@ import org.springaicommunity.acp.harness.turn.SessionUpdateRouter;
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.transport.StdioAcpClientTransport;
+import com.agentclientprotocol.sdk.error.AcpVersionException;
 import com.agentclientprotocol.sdk.spec.AcpClientTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -332,6 +333,14 @@ public final class AcpHarnessClientFactory {
 			}
 		}
 		catch (RuntimeException ex) {
+			// acp-core 0.81+ refuses, inside initialize, an answer in a version it does
+			// not
+			// speak, and closes the connection. Worded as this library words its own
+			// refusal, rather than buried under "failed to initialize".
+			AcpVersionException refused = versionRefusal(ex);
+			if (refused != null) {
+				throw AcpProtocol.refusedBySdk(runtime.id(), offered, refused.getAgentVersion());
+			}
 			// Collected here, before the caller closes anything: closing disposes the
 			// scheduler that delivers the agent's stderr, so a complaint still in flight
 			// is lost the moment the transport goes down.
@@ -353,6 +362,15 @@ public final class AcpHarnessClientFactory {
 
 		authenticate(acp, runtime, settings, initialized, diagnostics);
 		return new Handshake(initialized, protocolVersion);
+	}
+
+	private static @Nullable AcpVersionException versionRefusal(Throwable failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof AcpVersionException refused) {
+				return refused;
+			}
+		}
+		return null;
 	}
 
 	/**

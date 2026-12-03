@@ -892,6 +892,23 @@ class AcpHarnessClientWireTests {
 	// ------------------------------------------------------------------
 
 	@Test
+	void anHttpMcpServerIsNotSentToAnAgentThatCannotTakeOne() {
+		// acp-core 0.81+ refuses before session/new leaves. Every agent this library
+		// supports advertises mcpCapabilities.http, so this is the failure an
+		// application sees only with an agent that does not.
+		McpServerSpec server = new McpServerSpec.Http("tools", java.net.URI.create("https://tools.example.com/mcp"),
+				Map.of());
+
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().mcpOverHttp(false).build();
+				AcpHarnessClient client = connect(agent, settings().mcpServers(List.of(server)).build())) {
+
+			assertThatThrownBy(() -> client.prompt("hi").call()).hasStackTraceContaining("mcpCapabilities.http");
+			assertThat(agent.newSessions()).isEmpty();
+			assertThat(agent.prompts()).isZero();
+		}
+	}
+
+	@Test
 	void mcpServersReachSessionNewVerbatim() {
 		McpServerSpec server = new McpServerSpec.Http("tools", java.net.URI.create("https://tools.example.com/mcp"),
 				Map.of("Authorization", "Bearer secret"));

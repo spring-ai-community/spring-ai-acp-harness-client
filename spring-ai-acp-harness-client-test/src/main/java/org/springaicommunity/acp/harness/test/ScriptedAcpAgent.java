@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 import com.agentclientprotocol.sdk.spec.AcpClientTransport;
 import com.agentclientprotocol.sdk.spec.AcpAgentTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
-import com.agentclientprotocol.sdk.test.InMemoryTransportPair;
+import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -263,6 +263,9 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		if (script.providers) {
 			capabilities.put("providers", Map.of());
 		}
+		// What goose 1.61, codex-acp 2.13 and OpenCode 2.4 advertise. acp-core 0.81+
+		// refuses to send an HTTP MCP server to an agent that does not.
+		capabilities.put("mcpCapabilities", Map.of("http", script.mcpOverHttp, "sse", false));
 		Map<String, Object> sessionCapabilities = new LinkedHashMap<>();
 		// ACP signals each of these by presence, so an absent key is how an agent says
 		// "no".
@@ -304,8 +307,7 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		if (!script.echoesProtocolVersion) {
 			return 1;
 		}
-		// Two shapes, because acp-test's in-memory transport hands the agent the client's
-		// typed
+		// Two shapes, because the in-memory transport hands the agent the client's typed
 		// record rather than the map a real socket would have produced.
 		Object params = request.params();
 		if (params instanceof AcpSchema.InitializeRequest typed) {
@@ -643,6 +645,8 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		private boolean refusesAuthentication;
 
+		private boolean mcpOverHttp = true;
+
 		private @Nullable Duration promptDelay;
 
 		private @Nullable Duration newSessionDelay;
@@ -815,6 +819,15 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		/** Reject every {@code authenticate}, the way an agent handed a bad key does. */
 		public Builder refusesAuthentication(boolean refuses) {
 			refusesAuthentication = refuses;
+			return this;
+		}
+
+		/**
+		 * Whether to advertise {@code mcpCapabilities.http}, as every agent this library
+		 * supports does; false scripts an agent that takes only stdio MCP servers.
+		 */
+		public Builder mcpOverHttp(boolean accepts) {
+			mcpOverHttp = accepts;
 			return this;
 		}
 
