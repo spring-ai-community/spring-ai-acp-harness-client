@@ -22,7 +22,7 @@ import com.agentclientprotocol.sdk.spec.AcpSchema;
  * <p>
  * Stateful, so one per stream: a turn has its own, and so does what a session receives
  * between turns. The state is the tool calls reported as the plan, whose updates are then
- * dropped.
+ * dropped, and where the last message ended, so the next one starts a new paragraph.
  */
 public final class UpdateMapping {
 
@@ -33,6 +33,10 @@ public final class UpdateMapping {
 	private final Subagents subagents;
 
 	private final Set<String> planCalls = ConcurrentHashMap.newKeySet();
+
+	private final Messages text = new Messages();
+
+	private final Messages thoughts = new Messages();
 
 	public UpdateMapping(@Nullable PlanTool planTool, @Nullable Subagents subagents) {
 		this.planTool = planTool == null ? PlanTool.NONE : planTool;
@@ -52,6 +56,14 @@ public final class UpdateMapping {
 	 * agent's answer. Anything the mapper drops, a replayed call included, stays dropped.
 	 *
 	 * <p>
+	 * The first chunk of a second or later message starts with a blank line, so a caller
+	 * that joins the turn's text gets paragraphs rather than "I'll read the file.the
+	 * answer is 42". goose, Codex and OpenCode all say what they are about to do, run a
+	 * tool, then answer, as separate messages with no whitespace between them. A message
+	 * starts where the chunk's {@code messageId} changes; for an agent that sends none,
+	 * where text resumes after a tool call.
+	 *
+	 * <p>
 	 * A recogniser that throws is treated as one that did not recognise the update: this
 	 * runs on the transport's inbound thread, and an update that cannot be read is still
 	 * worth reporting as what it is.
@@ -66,7 +78,15 @@ public final class UpdateMapping {
 				&& writtenBySubagent(update)) {
 			return null;
 		}
+		if (event instanceof AcpHarnessEvent.Text t) {
+			return new AcpHarnessEvent.Text(text.next(messageId(update), t.text()));
+		}
+		if (event instanceof AcpHarnessEvent.Thought t) {
+			return new AcpHarnessEvent.Thought(thoughts.next(messageId(update), t.text()));
+		}
 		if (update instanceof AcpSchema.ToolCall call) {
+			text.toolCalled();
+			thoughts.toolCalled();
 			List<AcpSchema.PlanEntry> plan = planOf(call);
 			if (plan != null) {
 				if (call.toolCallId() != null) {
@@ -100,6 +120,45 @@ public final class UpdateMapping {
 			logger.debug("Could not tell whether a subagent wrote a chunk", ex);
 			return false;
 		}
+	}
+
+	private static @Nullable String messageId(AcpSchema.SessionUpdate chunk) {
+		return switch (chunk) {
+			case AcpSchema.AgentMessageChunk c -> c.messageId();
+			case AcpSchema.AgentThoughtChunk c -> c.messageId();
+			default -> null;
+		};
+	}
+
+	/**
+	 * Where one stream of chunks, text or thoughts, has got to.
+	 */
+	private static final class Messages {
+
+		private static final String PARAGRAPH = "\n\n";
+
+		private boolean started;
+
+		private @Nullable String lastId;
+
+		private boolean toolSinceLast;
+
+		/**
+		 * @return the chunk, after a blank line when it begins a new message
+		 */
+		synchronized String next(@Nullable String messageId, String chunk) {
+			boolean newMessage = started
+					&& (messageId != null && lastId != null ? !messageId.equals(lastId) : toolSinceLast);
+			started = true;
+			lastId = messageId;
+			toolSinceLast = false;
+			return newMessage ? PARAGRAPH + chunk : chunk;
+		}
+
+		synchronized void toolCalled() {
+			toolSinceLast = true;
+		}
+
 	}
 
 }

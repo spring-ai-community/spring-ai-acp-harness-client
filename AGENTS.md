@@ -216,6 +216,11 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
   session) and emits them on the session's hot `unprompted` flux; `AcpHarnessClient.unprompted(name)`
   exposes it, owner-checked like a turn. Never terminal, so consumers wait for a pause
   (the console buffers until 800 ms of quiet). Wire-tested with `ScriptedAcpAgent.speak`.
+- **An answer can be several messages.** goose, Codex and OpenCode say what they are about to
+  do, run a tool, then answer in a new message, with no whitespace between the two.
+  `UpdateMapping` starts each later message's first `Text`/`Thought` with a blank line, at a
+  change of ACP `messageId` (all three send one) or, without ids, where text resumes after a
+  tool call. Every consumer that joins text relies on this; none adds its own separator.
 - Optional session operations throw `UnsupportedAcpHarnessOperationException` naming the ACP method
   rather than failing on the wire.
 - ACP v2 is gated behind a flag and refused; target v1.

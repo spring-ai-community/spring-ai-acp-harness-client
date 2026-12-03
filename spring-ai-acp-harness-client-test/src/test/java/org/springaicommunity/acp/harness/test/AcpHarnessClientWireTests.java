@@ -250,6 +250,35 @@ class AcpHarnessClientWireTests {
 		}
 	}
 
+	@Test
+	void aMessageBeforeAToolCallIsAParagraphOfTheAnswerNotGluedToIt() {
+		// goose, Codex and OpenCode all say what they are about to do, run the tool, then
+		// answer in a second message with no whitespace between the two.
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.preface("I'll read notes.txt", ".")
+			.toolCall("read")
+			.reply("the answer", " is 42")
+			.build(); AcpHarnessClient client = connect(agent, settings().build())) {
+
+			assertThat(client.prompt("What does notes.txt say?").call().content())
+				.isEqualTo("I'll read notes.txt.\n\nthe answer is 42");
+		}
+	}
+
+	@Test
+	void anAgentThatSendsNoMessageIdsIsSeparatedWhereTextResumesAfterAToolCall() {
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.messageIds(false)
+			.preface("I'll read notes.txt.")
+			.toolCall("read")
+			.reply("the answer is 42")
+			.build(); AcpHarnessClient client = connect(agent, settings().build())) {
+
+			assertThat(client.prompt("What does notes.txt say?").call().content())
+				.isEqualTo("I'll read notes.txt.\n\nthe answer is 42");
+		}
+	}
+
 	// --- the negotiated tier over the wire
 	// --------------------------------------------------
 

@@ -68,7 +68,7 @@ acpHarnessClient.prompt().session("review-123").user("Review the diff").stream()
 
 | Event | Meaning |
 | --- | --- |
-| `Text` | Assistant-visible text, as deltas. What `content()` collects. |
+| `Text` | Assistant-visible text, as deltas. What `content()` collects. The first delta of each message after the first starts with a blank line, so an answer the agent gave in several messages ("I'll read the file", a tool call, then the answer) reads as paragraphs. |
 | `Thought` | Reasoning the agent chose to surface. Not part of the answer. |
 | `ToolCallStarted` | A tool call began: id, human-readable title, kind. |
 | `ToolCallUpdated` | Progress or completion of a call, keyed by the same id. |
