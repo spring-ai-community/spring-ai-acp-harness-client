@@ -12,8 +12,9 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   An agent can be a graph node, a subagent, a parallel branch or a tool. Typed input and output,
   throwaway or named ACP sessions sent only what they have not heard, text and thoughts streamed
   as `ModelFrameEvent`s, other activity as `AcpHarnessAgentEvent`s, the caller carried as an
-  attribute, and cancellation as `session/cancel`. Spring AI Agent is incubating, so it is pinned
-  at 0.8.0.
+  attribute, and cancellation as `session/cancel`. A typed answer is read even when the agent
+  left line breaks unescaped inside a string, as models do with a commit message. Spring AI Agent
+  is incubating, so it is pinned at 0.8.0.
 - `AcpHarnessAgentEventCodec`: an `AcpHarnessAgentEvent` as a type and a map of JSON values, and
   back, for showing an ACP agent at work outside the process, in a browser or to an A2A client.
   Tool calls (announced and updated, without their content), plans, usage and mode changes are
