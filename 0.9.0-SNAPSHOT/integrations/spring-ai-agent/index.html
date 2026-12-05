@@ -1342,6 +1342,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sending-them-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending them on
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Usage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1550,6 +1578,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Events">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sending-them-on" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sending them on
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Usage
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1656,12 +1712,28 @@
 </span></code></pre></div>
 <h2 id="events">Events<a class="headerlink" href="#events" title="Permanent link">&para;</a></h2>
 <p><code>AgentRun#events()</code> streams an ACP agent the way it streams a model: text and thoughts arrive as <code>ModelFrameEvent</code>s (<code>TextDelta</code>, <code>ReasoningDelta</code>, then the complete frames). Tool calls, plans, usage, and mode changes arrive as <code>AcpHarnessAgentEvent</code>s, which wrap the client's own <code>AcpHarnessEvent</code>. They are not <code>ToolCallStartedEvent</code>s: those are tools the framework runs, through its interceptors, while the agent runs its own tools under the client's <a href="../../configuration/permissions/">permission policy</a>. A listener written against <code>ToolListener</code> therefore misses them; Spring AI Agent has no event yet for tool calls an agent runs itself, and <a href="https://github.com/spring-projects-experimental/spring-ai-agent/issues/27">spring-ai-agent#27</a> proposes one.</p>
+<h3 id="sending-them-on">Sending them on<a class="headerlink" href="#sending-them-on" title="Permanent link">&para;</a></h3>
+<p>To show an ACP agent at work outside the process, in a browser or to the client of an A2A server, encode its events with <code>AcpHarnessAgentEventCodec</code>. An event becomes a type (<code>acp.tool-call.started</code>, <code>acp.tool-call.updated</code>, <code>acp.plan</code>, <code>acp.usage</code>, <code>acp.mode</code>) and a map of JSON values, which any JSON library writes and which fits a data part of an A2A message as it is:</p>
+<div class="highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">AcpHarnessAgentEventCodec</span><span class="w"> </span><span class="n">codec</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcpHarnessAgentEventCodec</span><span class="p">();</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">try</span><span class="w"> </span><span class="p">(</span><span class="n">AgentRun</span><span class="o">&lt;</span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">run</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">run</span><span class="p">(</span><span class="n">input</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="n">Source</span><span class="o">&lt;</span><span class="n">AgentEvent</span><span class="o">&gt;</span><span class="w"> </span><span class="n">events</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="na">events</span><span class="p">();</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">events</span><span class="p">.</span><span class="na">receiveNext</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">events</span><span class="p">.</span><span class="na">next</span><span class="p">()</span><span class="w"> </span><span class="k">instanceof</span><span class="w"> </span><span class="n">AcpHarnessAgentEvent</span><span class="w"> </span><span class="n">event</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">                </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">codec</span><span class="p">.</span><span class="na">encode</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="k">instanceof</span><span class="w"> </span><span class="n">AcpHarnessAgentEventCodec</span><span class="p">.</span><span class="na">Encoded</span><span class="w"> </span><span class="n">encoded</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">            </span><span class="n">send</span><span class="p">(</span><span class="n">encoded</span><span class="p">.</span><span class="na">type</span><span class="p">(),</span><span class="w"> </span><span class="n">encoded</span><span class="p">.</span><span class="na">data</span><span class="p">());</span><span class="w">   </span><span class="c1">// e.g. as a server-sent event</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">        </span><span class="p">}</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">}</span>
+</span></code></pre></div>
+<p><code>codec.decode(type, data, path)</code> reads one back, with the path where the reader puts it. Text and thoughts are not encoded: send the <code>ModelFrameEvent</code>s for those. Neither are a tool call's content (diffs, terminal output, which can be large), configuration changes or the turn's end. Each event carries <code>v</code>, the version of the encoding, and <code>runtime</code>. The version changes only when an existing field changes meaning, and <code>decode</code> answers <code>null</code> for a type or version it does not read, so an older reader skips what a newer writer adds. The fields of each type are listed in the class's Javadoc.</p>
+<h3 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">&para;</a></h3>
 <p><code>AgentRunResult#usage()</code> does not count an ACP agent yet. goose, Codex and OpenCode send each turn's token counts in the <code>session/prompt</code> response, an unstable part of ACP, but the ACP Java SDK does not read them. The <code>UsageUpdated</code> event carries what it does read: the context window and, from goose and OpenCode, the session's cost so far.</p>
 <h2 id="whose-turn-it-is">Whose turn it is<a class="headerlink" href="#whose-turn-it-is" title="Permanent link">&para;</a></h2>
 <p>Set the <code>AcpHarnessAgent.PRINCIPAL</code> attribute to run turns for a user, so that a named session is theirs and <a href="../../configuration/mcp-servers/">MCP credentials</a> are theirs:</p>
-<div class="highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">AcpHarnessAgent</span><span class="p">.</span><span class="na">builder</span><span class="p">(</span><span class="n">client</span><span class="p">)</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">        </span><span class="p">.</span><span class="na">attribute</span><span class="p">(</span><span class="n">AcpHarnessAgent</span><span class="p">.</span><span class="na">PRINCIPAL</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">SessionPrincipal</span><span class="p">(</span><span class="n">currentUser</span><span class="p">()))</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">();</span>
+<div class="highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">AcpHarnessAgent</span><span class="p">.</span><span class="na">builder</span><span class="p">(</span><span class="n">client</span><span class="p">)</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">        </span><span class="p">.</span><span class="na">attribute</span><span class="p">(</span><span class="n">AcpHarnessAgent</span><span class="p">.</span><span class="na">PRINCIPAL</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">SessionPrincipal</span><span class="p">(</span><span class="n">currentUser</span><span class="p">()))</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">();</span>
 </span></code></pre></div>
 <p>Prefer it to the client's principal resolver: parallel branches run on threads of their own, without the <code>ThreadLocal</code>s a resolver reads, such as Spring Security's context.</p>
 <h2 id="cancellation-and-checkpoints">Cancellation and checkpoints<a class="headerlink" href="#cancellation-and-checkpoints" title="Permanent link">&para;</a></h2>

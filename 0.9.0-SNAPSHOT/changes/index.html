@@ -2374,6 +2374,11 @@
   as <code>ModelFrameEvent</code>s, other activity as <code>AcpHarnessAgentEvent</code>s, the caller carried as an
   attribute, and cancellation as <code>session/cancel</code>. Spring AI Agent is incubating, so it is pinned
   at 0.8.0.</li>
+<li><code>AcpHarnessAgentEventCodec</code>: an <code>AcpHarnessAgentEvent</code> as a type and a map of JSON values, and
+  back, for showing an ACP agent at work outside the process, in a browser or to an A2A client.
+  Tool calls (announced and updated, without their content), plans, usage and mode changes are
+  encoded; each carries a version (<code>v: 1</code>) and the runtime id, and <code>decode</code> skips a type or
+  version it does not read.</li>
 <li><code>spring.ai.acp.harness.environment.inherit</code> and <code>.pass-through</code>: keep the application's own
   environment, and the secrets on it, away from the agent. With <code>inherit: false</code> the agent starts
   from a baseline (<code>PATH</code>, <code>HOME</code>, locale, temp and XDG directories, CA certificate paths), the
