@@ -26,6 +26,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.frame.ChatModelFrame;
 import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.util.JacksonUtils;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
@@ -33,6 +34,9 @@ import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 
 import reactor.core.Exceptions;
+import tools.jackson.core.json.JsonReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * An ACP coding agent as a Spring AI {@code Agent}: a node of a {@code GraphAgent}, a
@@ -152,6 +156,18 @@ public final class AcpHarnessAgent<I, O> extends AbstractAgent<I, O> {
 
 	private final @Nullable Function<I, String> inputMapper;
 
+	/**
+	 * Reads an agent's structured answer: Spring AI's default mapper, plus raw control
+	 * characters inside strings. A model often breaks a long string across lines without
+	 * escaping the line breaks (a commit message: a subject, a blank line, a body), which
+	 * strict JSON refuses, and a turn's whole work would be lost to it.
+	 */
+	private static final JsonMapper ANSWER_MAPPER = JsonMapper.builder()
+		.addModules(JacksonUtils.instantiateAvailableModules())
+		.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+		.enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+		.build();
+
 	private final @Nullable BeanOutputConverter<O> converter;
 
 	private AcpHarnessAgent(Builder<I, O> builder) {
@@ -162,7 +178,7 @@ public final class AcpHarnessAgent<I, O> extends AbstractAgent<I, O> {
 		this.instructions = builder.instructions;
 		this.inputMapper = builder.inputMapper;
 		this.converter = String.class.equals(builder.outputType.getType()) ? null
-				: new BeanOutputConverter<>(builder.outputType);
+				: new BeanOutputConverter<>(builder.outputType, ANSWER_MAPPER);
 	}
 
 	/** An agent that takes and answers text. */

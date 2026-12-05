@@ -202,6 +202,22 @@ class AcpHarnessAgentWireTests {
 	}
 
 	@Test
+	@DisplayName("a string whose line breaks the agent did not escape is still read")
+	void readsAStringWithRawLineBreaks() {
+		// Seen from Nemotron 3.5 Super: a commit message's subject, blank line and body
+		// as
+		// real line breaks inside the JSON string.
+		try (ScriptedAcpAgent scripted = ScriptedAcpAgent.builder()
+			.reply("All tests pass.\n\n{\"steps\": [\"Pack\n\nthe bags\", \"go\"]}")
+			.build(); AcpHarnessClient client = connect(scripted)) {
+			Agent<Trip, Plan> agent = AcpHarnessAgent.builder(client, Trip.class, Plan.class).build();
+
+			assertThat(agent.result(new Trip("Paris", 3)).output())
+				.isEqualTo(new Plan(List.of("Pack\n\nthe bags", "go")));
+		}
+	}
+
+	@Test
 	void theFallbacksAreTheLastFencedBlockThenJsonAfterEachBlankLineEarliestFirst() {
 		String answer = "Plan:\n\n```json\n{\"steps\": []}\n```\n\nOr:\n\n{\"steps\":\n\n[\"go\"]}";
 
