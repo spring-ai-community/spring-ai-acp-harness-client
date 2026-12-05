@@ -51,6 +51,28 @@ Agent<Ticket, List<Finding>> triage = AcpHarnessAgent.builder(client,
 
 `AgentRun#events()` streams an ACP agent the way it streams a model: text and thoughts arrive as `ModelFrameEvent`s (`TextDelta`, `ReasoningDelta`, then the complete frames). Tool calls, plans, usage, and mode changes arrive as `AcpHarnessAgentEvent`s, which wrap the client's own `AcpHarnessEvent`. They are not `ToolCallStartedEvent`s: those are tools the framework runs, through its interceptors, while the agent runs its own tools under the client's [permission policy](../configuration/permissions.md). A listener written against `ToolListener` therefore misses them; Spring AI Agent has no event yet for tool calls an agent runs itself, and [spring-ai-agent#27](https://github.com/spring-projects-experimental/spring-ai-agent/issues/27) proposes one.
 
+### Sending them on
+
+To show an ACP agent at work outside the process, in a browser or to the client of an A2A server, encode its events with `AcpHarnessAgentEventCodec`. An event becomes a type (`acp.tool-call.started`, `acp.tool-call.updated`, `acp.plan`, `acp.usage`, `acp.mode`) and a map of JSON values, which any JSON library writes and which fits a data part of an A2A message as it is:
+
+```java
+AcpHarnessAgentEventCodec codec = new AcpHarnessAgentEventCodec();
+
+try (AgentRun<String> run = agent.run(input)) {
+    Source<AgentEvent> events = run.events();
+    while (events.receiveNext()) {
+        if (events.next() instanceof AcpHarnessAgentEvent event
+                && codec.encode(event) instanceof AcpHarnessAgentEventCodec.Encoded encoded) {
+            send(encoded.type(), encoded.data());   // e.g. as a server-sent event
+        }
+    }
+}
+```
+
+`codec.decode(type, data, path)` reads one back, with the path where the reader puts it. Text and thoughts are not encoded: send the `ModelFrameEvent`s for those. Neither are a tool call's content (diffs, terminal output, which can be large), configuration changes or the turn's end. Each event carries `v`, the version of the encoding, and `runtime`. The version changes only when an existing field changes meaning, and `decode` answers `null` for a type or version it does not read, so an older reader skips what a newer writer adds. The fields of each type are listed in the class's Javadoc.
+
+### Usage
+
 `AgentRunResult#usage()` does not count an ACP agent yet. goose, Codex and OpenCode send each turn's token counts in the `session/prompt` response, an unstable part of ACP, but the ACP Java SDK does not read them. The `UsageUpdated` event carries what it does read: the context window and, from goose and OpenCode, the session's cost so far.
 
 ## Whose turn it is

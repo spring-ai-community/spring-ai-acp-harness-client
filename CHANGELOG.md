@@ -14,6 +14,11 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   as `ModelFrameEvent`s, other activity as `AcpHarnessAgentEvent`s, the caller carried as an
   attribute, and cancellation as `session/cancel`. Spring AI Agent is incubating, so it is pinned
   at 0.8.0.
+- `AcpHarnessAgentEventCodec`: an `AcpHarnessAgentEvent` as a type and a map of JSON values, and
+  back, for showing an ACP agent at work outside the process, in a browser or to an A2A client.
+  Tool calls (announced and updated, without their content), plans, usage and mode changes are
+  encoded; each carries a version (`v: 1`) and the runtime id, and `decode` skips a type or
+  version it does not read.
 - `spring.ai.acp.harness.environment.inherit` and `.pass-through`: keep the application's own
   environment, and the secrets on it, away from the agent. With `inherit: false` the agent starts
   from a baseline (`PATH`, `HOME`, locale, temp and XDG directories, CA certificate paths), the
