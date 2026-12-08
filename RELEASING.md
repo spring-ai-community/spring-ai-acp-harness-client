@@ -37,7 +37,7 @@ So:
   ```
 
   They skip rather than fail when an agent is missing, so check the surefire summary for the
-  runtimes you expected. Test Codex with an empty `CODEX_HOME` (see AGENTS.md).
+  runtimes you expected. Test Codex with an empty `CODEX_HOME` (see `runtimes/spring-ai-acp-harness-client-runtime-codex/AGENTS.md`).
 
 ## Minor release (0.6.0)
 

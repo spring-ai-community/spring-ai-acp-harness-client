@@ -104,34 +104,22 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
   `AcpProperties` binding, a standalone file imported as `acp:<path>` via a `ConfigData`
   loader (the prefix only: a bare file name is never claimed from other libraries), optional HTTP
   controller, registry/observation/ChatModel configs.
-- **spring-ai-acp-harness-client-mcp-oauth**: per-user MCP-spec OAuth (`auth: oauth` on a server).
-  `OAuth2McpCredentialsProvider` bridges a session's principal to Spring Security's
-  `OAuth2AuthorizedClientService`; discovery/DCR/`resource=` come from mcp-security (pinned,
-  Spring AI excluded). Carries its own auto-configuration, unlike `spring-ai-acp-harness-client-chatmodel`, so Spring
-  Security stays out of apps that don't add it. `mode: web` redirects via Spring Security;
-  `mode: local` (terminal apps) runs a loopback browser sign-in (`LoopbackSignIn`) and keeps
-  state in a mode-600 file.
+- **spring-ai-acp-harness-client-mcp-oauth**: per-user MCP-spec OAuth (`auth: oauth` on a server), with its own
+  auto-configuration so Spring Security stays out of apps that don't add it.
 - **spring-ai-acp-harness-client-console**: terminal chat over the application's `AcpHarnessClient` (JLine 3), with
-  its own auto-configuration like mcp-oauth so JLine stays out of other apps. Registers nothing
-  unless the console will run: `spring.ai.acp.harness.console.enabled` unset means only when
-  `System.console()` is a real terminal, so tests and CI never block on stdin. `ConsoleChat`
-  runs on its own thread after `ApplicationReadyEvent` and closes the context when the user
-  leaves; Ctrl-C during a turn disposes the subscription (= `session/cancel`). Also the
-  `PermissionPrompt` behind `permissions.policy: ask`. Tests use JLine's `DumbTerminal`
-  directly: `TerminalBuilder` over streams opens a pty whose output is pumped asynchronously.
+  its own auto-configuration; also the `PermissionPrompt` behind `permissions.policy: ask`.
 - **spring-ai-acp-harness-client-chatmodel**: `AcpChatModel` adapter (a named session sends only unheard messages;
   unnamed sends full history).
 - **spring-ai-acp-harness-client-agent**: `AcpHarnessAgent`, a Spring AI Agent (incubating, pinned exactly)
-  over the client. `NAMED` sessions send what follows the last answer *they* appended, tagged by
-  `SESSION_METADATA`, not the last assistant message: in a graph that is often another agent's.
-  Events are published on the agent thread (a blocking iterator), so cancelling the run interrupts
-  it and Reactor cancels the turn. Session names are sanitised plus a digest, because run session
-  ids and context paths (`reviews[security]/`) are not valid names. No auto-configuration.
+  over the client. No auto-configuration.
 - **spring-ai-acp-harness-client-test**: `AcpHarnessRuntimeContract` (the real definition of the abstraction,
   extended once per adapter), `AcpHarnessProbe` (gates suites on a real session, not `--version`),
   `ScriptedAcpAgent` (fake agent speaking raw JSON-RPC over the SDK's in-memory transport).
 
-### Non-obvious design points
+### Design notes beside the code
+
+The non-obvious design points of a module are in that module's own `AGENTS.md` (Claude Code reads
+it through the `CLAUDE.md` beside it): read it before changing the module. Two apply everywhere:
 
 - **Three config tiers**: portable (`spring.ai.acp.harness.*`), negotiated (`model`/`mode`/`provider`,
   resolved against options the agent advertised; `on-unsupported` = fail/warn/ignore),
@@ -139,94 +127,20 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
   sends a value the agent didn't advertise, because e.g. goose accepts unknown model ids and
   fails later inside the turn. Adapters supply candidate option-id spellings; core matches
   values across them.
-- **Except for a BYO endpoint.** With `spring.ai.acp.harness.provider.base-url` set, the agent's
-  advertised model list is neither authoritative nor even stable (goose refreshes it from the
-  endpoint *after* the provider is set), so the endpoint's own `/models` listing decides and an
-  unadvertised model is sent anyway (`Mechanism.ENDPOINT`). `base-url` is canonicalised to end
-  at the version segment; each adapter derives its vendor spelling from that. Model only — not
-  mode or provider. See "Bring your own endpoint" in `docs/configuration/models.md`.
-- **Don't pin the OpenAI wire API.** goose picks per model (gpt-5.6-terra → `/v1/responses`,
-  deepseek → `/v1/chat/completions`) from `OPENAI_HOST` alone, so the adapter sets no
-  `OPENAI_BASE_PATH`: Responses keeps reasoning items across a turn and is worth preferring
-  wherever it exists. An application that must pin one dialect uses the tier-3 `env` block.
-- **Not every runtime can reach every endpoint.** Verified live against a Tanzu GenAI
-  (OpenAI-compatible) endpoint: goose and opencode answer; codex-acp 1.12+ speaks only the
-  Responses API (with `wire_api = "chat"` its config fails to load and every `session/new`
-  fails, as "Authentication required" until it is signed in), so a gateway serving only
-  `/chat/completions` 404s inside its first turn. The adapter is wired correctly; the dialect
-  is the constraint.
-- **codex-acp ignores `OPENAI_API_KEY` until the client sends ACP `authenticate`**
-  (`AcpHarnessRuntime.authMethod` → `api-key`). A developer's `~/.codex/auth.json` masks this, so
-  test Codex with an empty `CODEX_HOME`. A configured key moves `CODEX_HOME` and sets
-  `cli_auth_credentials_store = "ephemeral"` so the key is never written to disk.
 - **acp-core gaps are worked around, not suppressed.** They are wire-format gaps invisible to
   mocks, hence `ScriptedAcpAgent` wire tests. (0.80.0 closed the ones that started this:
   `configOptions` dropped from session responses, update kinds with no record, and the provider
   id spelled `id`.) Each workaround is commented where it lives; keep it that way, since there
   is no separate list. acp-core's value types (`StopReason`, `ToolCallStatus`,
   `PermissionOptionKind`, …) are open records: compare with `equals`, switch on `value()`.
-- **An MCP server the agent cannot load is reported nowhere on the wire.** `session/new`
-  succeeds, no `session/update` arrives, and goose writes nothing to stdout or stderr — only to
-  its own log file. Hence `AcpHarnessRuntime.logDirectory`/`noticeOf` (declarations;
-  `AcpHarnessLogWatcher` does the reading), `AcpHarnessClient.notices()`, and
-  `spring.ai.acp.harness.mcp.on-server-failure`. Goose-only, and only for an agent this client started.
-  `tools/mcp-silence-check.py` re-measures it after a goose upgrade. See "When a server fails to
-  load" in `docs/configuration/mcp-servers.md`.
-- **MCP credentials never reach the agent.** An `McpCredentialsProvider` routes the HTTP
-  servers it answers for through a loopback proxy (`core/mcp`), one unguessable path per
-  session, asking for headers on every request so expiring tokens refresh mid-session. Routes
-  are released by `SessionRegistry` whenever it forgets a session. A named session belongs to
-  its `SessionPrincipal` (`SessionOwnershipException` otherwise); the resolver is read on the
-  caller's thread, never on subscription. An agent's MCP interop workarounds are
-  `McpRequestFilter`s its adapter returns from `mcpRequestFilters` (goose: opt-in
-  `mcp.answer-discover`), never code in core. See "Credentials the agent never sees" in
-  `docs/configuration/mcp-servers.md`.
-- **Some agents share MCP servers across their sessions.** OpenCode keeps one MCP client per
-  server name for the process and each `session/new` replaces it, so every session would call
-  through the newest session's route: another user's, or a closed one's.
-  `AcpHarnessRuntime.mcpScope()` = `PROCESS` makes `AcpHarnessClientPool` keep a process to one principal
-  (restarting an idle one before handing it to another) and `McpAccess` give that principal one
-  reference-counted route. `max-processes` is then the concurrent-user cap.
-- **`permissions.policy: ask` blocks on a person.** `PermissionPolicy.decide(request, toolName)`
-  is what the client calls (the 2-arg form is the rule-only default), on `boundedElastic` so
-  the transport's inbound thread keeps delivering the turn. `ask` without a `PermissionPrompt`
-  bean fails at startup. A turn that ends early withdraws its open questions
-  (`PendingPermissions`): the agent is answered `cancelled`, as ACP requires, the prompt's
-  thread is interrupted, and a late answer is discarded.
-- **A cancelled or timed-out turn keeps its session until the agent answers the prompt.** ACP
-  lets the agent send updates after `session/cancel` until then, and goose, Codex and OpenCode
-  all do. `AcpHarnessTurn` drops them and releases the router registration and the turn permit
-  only on that answer, or after `CANCEL_GRACE`. It owns the permit's release for that reason;
-  callers acquire it and must not release it around the turn.
-- **`permissions.policy: deny` does not stop an agent writing files.** Combine with an agent
-  mode that asks first (`mode: plan`). Workspace jail confines fs/terminal requests by real
-  path (symlinks followed), not just `normalize()`.
-- **A plan kept in a tool is reported as the plan.** Goose sends no ACP `plan`; its `todo`
-  extension's `todo__todo_write` tool call carries the whole list as markdown. `AcpHarnessRuntime.planOf`
-  recognises such a call (by `_meta`, never the title) and `AcpHarnessTurn` emits `PlanUpdated` in its
-  place, dropping the call's updates. Goose's parser is `TodoPlan`, pinned by a captured 1.52.0
-  `tool_call`.
-- **A subagent's words are not the answer.** OpenCode (2.2.7, 2.3.0) streams a subagent's message
-  and thought chunks on the parent session, marked only by `_meta["opencode/child-session"]`.
-  `AcpHarnessRuntime.writtenBySubagent` recognises them and `AcpHarnessTurn` drops them, so they are
-  not appended to the agent's answer; the subagent's tool calls are still reported. Pinned by
-  `SubagentChunkTests`' captured 2.2.7 updates. The live contract suite starts no subagent, so it
-  would not notice a regression.
-- **An agent may speak between turns.** OpenCode 2.3.0 runs subagents in the background and,
-  when one finishes after the turn ended, replies in the session unprompted: chunks with no
-  `usage_update` and no end signal. `SessionUpdateRouter.whenNoTurn` hands such updates to
-  `DefaultAcpHarnessClient`, which maps them with the same `UpdateMapping` a turn uses (one per
-  session) and emits them on the session's hot `unprompted` flux; `AcpHarnessClient.unprompted(name)`
-  exposes it, owner-checked like a turn. Never terminal, so consumers wait for a pause
-  (the console buffers until 800 ms of quiet). Wire-tested with `ScriptedAcpAgent.speak`.
-- **An answer can be several messages.** goose, Codex and OpenCode say what they are about to
-  do, run a tool, then answer in a new message, with no whitespace between the two.
-  `UpdateMapping` starts each later message's first `Text`/`Thought` with a blank line, at a
-  change of ACP `messageId` (all three send one) or, without ids, where text resumes after a
-  tool call. Every consumer that joins text relies on this; none adds its own separator.
-- Optional session operations throw `UnsupportedAcpHarnessOperationException` naming the ACP method
-  rather than failing on the wire.
-- ACP v2 is gated behind a flag and refused; target v1.
+
+Where the rest live:
+
+- `spring-ai-acp-harness-client/`: BYO endpoint, MCP credentials and silent server failures,
+  process-scoped MCP, permission policies, cancelled turns, plans, subagent and unprompted text,
+  multi-message answers.
+- `runtimes/spring-ai-acp-harness-client-runtime-goose/`, `…-codex/`: each agent's own quirks.
+- `integrations/spring-ai-acp-harness-client-{console,mcp-oauth,agent}/`: those modules' internals.
 
 ## Testing conventions
 
