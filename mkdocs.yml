@@ -14,7 +14,7 @@ validation:
 theme:
   name: material
   logo: images/logo.svg
-  favicon: images/logo.svg
+  favicon: images/favicon.svg
   palette:
     - scheme: default
       primary: green

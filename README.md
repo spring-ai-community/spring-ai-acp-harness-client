@@ -1,6 +1,6 @@
 # spring-ai-acp-harness-client
 
-<img src="docs/images/logo.svg" alt="SAAHC logo: a sock outlined in white on a green circle" width="120" align="right">
+<img src="docs/images/logo.svg" alt="SAAHC logo: a green leaf with circuit veins, joined to three agent nodes on a ring, on a dark circle" width="120" align="right">
 
 [![CI](https://github.com/spring-ai-community/spring-ai-acp-harness-client/actions/workflows/ci.yml/badge.svg)](https://github.com/spring-ai-community/spring-ai-acp-harness-client/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
