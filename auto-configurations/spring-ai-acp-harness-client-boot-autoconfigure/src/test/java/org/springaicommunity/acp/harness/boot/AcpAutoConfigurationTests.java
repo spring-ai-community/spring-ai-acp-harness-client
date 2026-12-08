@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -367,6 +368,53 @@ class AcpAutoConfigurationTests {
 				assertThat(context.getBean(SelectedRuntime.class).runtime())
 					.isInstanceOf(org.springaicommunity.acp.harness.registry.RegistryAcpHarnessRuntime.class);
 			});
+	}
+
+	@Test
+	void runsAConfiguredCommandForAnAgentNobodyKnows() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.runtime=my-agent",
+					"spring.ai.acp.harness.runtimes.my-agent.command=/opt/my-agent/bin/my-agent",
+					"spring.ai.acp.harness.registry.offline=true")
+			.run(context -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context.getBean(SelectedRuntime.class).runtime())
+					.isInstanceOf(org.springaicommunity.acp.harness.runtime.CommandAcpHarnessRuntime.class)
+					.extracting(org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime::id)
+					.isEqualTo("my-agent");
+			});
+	}
+
+	@Test
+	@DisplayName("a command for a registry agent is the registry runtime's to apply, with the registry's arguments")
+	void aCommandForARegistryAgentStillUsesTheRegistryEntry() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.runtime=github-copilot-cli",
+					"spring.ai.acp.harness.runtimes.github-copilot-cli.command=/opt/homebrew/bin/copilot",
+					"spring.ai.acp.harness.registry.offline=true")
+			.run(context -> assertThat(context.getBean(SelectedRuntime.class).runtime())
+				.isInstanceOf(org.springaicommunity.acp.harness.registry.RegistryAcpHarnessRuntime.class));
+	}
+
+	@Test
+	void anUnknownAgentWithoutACommandSaysHowToGiveItOne() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.runtime=my-agent",
+					"spring.ai.acp.harness.registry.enabled=false")
+			.run(context -> {
+				assertThat(context).hasFailed();
+				assertThat(context.getStartupFailure()).rootCause()
+					.hasMessageContaining("No AcpHarnessRuntime registered")
+					.hasMessageContaining("spring.ai.acp.harness.runtimes.my-agent.command");
+			});
+	}
+
+	@Test
+	void aBlockThatNamesItsOwnCommandIsNotATypoEvenWhenAnotherRuntimeIsSelected() {
+		runner
+			.withPropertyValues("spring.ai.acp.harness.runtime=goose",
+					"spring.ai.acp.harness.runtimes.my-agent.command=/opt/my-agent/bin/my-agent")
+			.run(context -> assertThat(context).hasNotFailed());
 	}
 
 	@Test

@@ -90,9 +90,10 @@ Described per runtime in [Runtime Configuration](runtimes/configuration.md).
 
 | Runtime | Keys under `spring.ai.acp.harness.runtimes.<id>` |
 | --- | --- |
-| `goose` | `builtins`, `env`, `serve.transport`, `serve.host`, `serve.port`, `serve.startup-timeout`, `log-dir`, `mcp.answer-discover` |
+| `goose` | `command`, `builtins`, `env`, `serve.transport`, `serve.host`, `serve.port`, `serve.startup-timeout`, `log-dir`, `mcp.answer-discover` |
 | `codex` | `package`, `command`, `args`, `home`, `config-toml`, `env` |
 | `opencode` | `command`, `args`, `config`, `config-file`, `env` |
-| registry ids | `args`, `env` |
+| registry ids | `command`, `args`, `env` |
+| any other id | `command` (required), `args`, `env` |
 
 Keys bind relaxed (`config-toml`, `configToml` and `config_toml` are one key), while nested keys keep their spelling because they end up verbatim in the agent's own config file.

@@ -38,6 +38,26 @@ class GooseRuntimeTests {
 	}
 
 	@Test
+	void aConfiguredCommandWinsOverTheExecutableTheRuntimeWasGiven() {
+		AcpHarnessLaunchSpec.Stdio spec = (AcpHarnessLaunchSpec.Stdio) runtime
+			.launch(settings().runtimeOptions(Map.of("command", "/opt/goose/bin/goose")).build());
+
+		assertThat(spec.command()).isEqualTo("/opt/goose/bin/goose");
+		assertThat(spec.args()).containsExactly("acp");
+	}
+
+	@Test
+	void aConfiguredCommandIsAlsoWhatTheServedTransportStarts() {
+		AcpHarnessSettings settings = settings()
+			.runtimeOptions(Map.of("command", "/opt/goose/bin/goose", "serve", Map.of("transport", "websocket")))
+			.build();
+
+		AcpHarnessLaunchSpec.WebSocket spec = (AcpHarnessLaunchSpec.WebSocket) runtime.launch(settings);
+
+		assertThat(spec.process().command()).isEqualTo("/opt/goose/bin/goose");
+	}
+
+	@Test
 	void buildinsBecomeRepeatedWithBuiltinArguments() {
 		AcpHarnessLaunchSpec.Stdio spec = (AcpHarnessLaunchSpec.Stdio) runtime
 			.launch(settings().runtimeOptions(Map.of("builtins", "developer,todo")).build());

@@ -22,6 +22,7 @@ import org.springaicommunity.acp.harness.process.AcpHarnessProcessSupervisor;
 import org.springaicommunity.acp.harness.protocol.AcpProtocol;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.runtime.Executables;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
 import org.springaicommunity.acp.harness.skill.SkillInstaller;
 import org.springaicommunity.acp.harness.transport.SupervisedWebSocketTransport;
@@ -80,7 +81,9 @@ public final class AcpHarnessClientFactory {
 		runtime.provision(settings);
 
 		AcpHarnessDiagnostics diagnostics = new AcpHarnessDiagnostics();
-		return switch (runtime.launch(settings)) {
+		AcpHarnessLaunchSpec launch = runtime.launch(settings);
+		requireLaunchable(runtime, launch);
+		return switch (launch) {
 			case AcpHarnessLaunchSpec.Stdio stdio -> connect(runtime, settings,
 					new Launched(stdioTransport(stdio, agentEnvironment(runtime, settings), diagnostics), diagnostics,
 							Liveness.unknowable(), () -> {
@@ -89,6 +92,41 @@ public final class AcpHarnessClientFactory {
 			case AcpHarnessLaunchSpec.WebSocket served ->
 				connectServed(runtime, settings, served, diagnostics, observations);
 		};
+	}
+
+	/**
+	 * Refuses, before anything is started, a command this JVM could not run.
+	 *
+	 * <p>
+	 * Left to process start, a missing program fails inside the SDK's transport as
+	 * "Cannot run program" wrapped in "Failed to initialize", which names neither the
+	 * property that would fix it nor the usual reason. That reason is nearly always the
+	 * same: an IDE started from the Dock, Finder or a desktop menu has the login
+	 * session's {@code PATH}, not the one the developer's shell startup files build, so
+	 * {@code npx} or {@code goose} works in a terminal and not in a test run from the
+	 * IDE.
+	 */
+	private static void requireLaunchable(AcpHarnessRuntime runtime, AcpHarnessLaunchSpec launch) {
+		String command = switch (launch) {
+			case AcpHarnessLaunchSpec.Stdio stdio -> stdio.command();
+			case AcpHarnessLaunchSpec.WebSocket served -> {
+				AcpHarnessLaunchSpec.ManagedProcess process = served.process();
+				yield process == null ? null : process.command();
+			}
+		};
+		if (command == null || Executables.isLaunchable(command)) {
+			return;
+		}
+		String property = "spring.ai.acp.harness.runtimes." + runtime.id() + ".command";
+		if (command.indexOf('/') >= 0) {
+			throw new AcpHarnessClientException("Runtime '" + runtime.id() + "' starts '" + command
+					+ "', which is not an executable file; check " + property);
+		}
+		throw new AcpHarnessClientException("Runtime '" + runtime.id() + "' starts '" + command
+				+ "', which is not on this JVM's PATH. Set " + property
+				+ " to the agent's full path, or start the JVM with that directory on its PATH: an IDE launched"
+				+ " from the Dock, Finder or a desktop menu does not read shell startup files such as ~/.zshenv"
+				+ " or ~/.bashrc");
 	}
 
 	/**

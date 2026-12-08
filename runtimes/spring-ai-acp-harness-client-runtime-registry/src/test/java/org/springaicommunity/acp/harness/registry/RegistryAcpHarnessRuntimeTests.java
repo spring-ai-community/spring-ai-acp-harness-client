@@ -143,6 +143,60 @@ class RegistryAcpHarnessRuntimeTests {
 	}
 
 	@Test
+	@DisplayName("a configured command replaces npx and its package, and keeps the registry's arguments")
+	void runsALocallyInstalledNpxAgentInsteadOfFetchingIt() {
+		AcpHarnessLaunchSpec.Stdio stdio = (AcpHarnessLaunchSpec.Stdio) runtime("github-copilot-cli")
+			.launch(settings(Map.of("command", "/opt/homebrew/bin/copilot", "args", List.of("--banner"))));
+
+		assertThat(stdio.command()).isEqualTo("/opt/homebrew/bin/copilot");
+		assertThat(stdio.args()).containsExactly("--acp", "--banner");
+	}
+
+	@Test
+	void runsALocallyInstalledUvxAgentWithTheRegistrysEnvironment() {
+		AcpHarnessLaunchSpec.Stdio stdio = (AcpHarnessLaunchSpec.Stdio) runtime("fast-agent")
+			.launch(settings(Map.of("command", "/usr/local/bin/fast-agent-acp")));
+
+		assertThat(stdio.command()).isEqualTo("/usr/local/bin/fast-agent-acp");
+		assertThat(stdio.args()).noneMatch(arg -> arg.startsWith("fast-agent-acp=="));
+		assertThat(stdio.env()).containsKey("FAST_AGENT_MODEL");
+	}
+
+	@Test
+	@DisplayName("a configured command downloads nothing and runs with the build's arguments")
+	void runsALocalBinaryInsteadOfDownloadingOne() {
+		// The installer is offline with an empty cache, so a download would throw.
+		AcpHarnessLaunchSpec.Stdio stdio = (AcpHarnessLaunchSpec.Stdio) runtime("goose")
+			.launch(settings(Map.of("command", "/opt/goose/bin/goose")));
+
+		assertThat(stdio.command()).isEqualTo("/opt/goose/bin/goose");
+		assertThat(stdio.args()).containsExactly("acp");
+	}
+
+	@Test
+	void aConfiguredCommandRunsOnAPlatformTheRegistryHasNoBuildFor() {
+		RegistryAcpHarnessRuntime runtime = new RegistryAcpHarnessRuntime(
+				java.util.Objects.requireNonNull(registry().find("goose")), new AcpHarnessInstaller(offlineSettings()),
+				new Platform("plan9", "sparc"));
+
+		AcpHarnessLaunchSpec.Stdio stdio = (AcpHarnessLaunchSpec.Stdio) runtime
+			.launch(settings(Map.of("command", "/usr/local/bin/goose")));
+
+		assertThat(stdio.args()).containsExactly("acp");
+	}
+
+	@Test
+	void willNotGuessWhichPlatformsArgumentsAConfiguredCommandShouldBorrow() {
+		RegistryAcpHarnessRuntime runtime = new RegistryAcpHarnessRuntime(
+				java.util.Objects.requireNonNull(registry().find("antigravity-acp")),
+				new AcpHarnessInstaller(offlineSettings()), new Platform("plan9", "sparc"));
+
+		assertThatThrownBy(() -> runtime.launch(settings(Map.of("command", "/usr/local/bin/antigravity"))))
+			.isInstanceOf(AcpHarnessInstaller.AcpHarnessInstallException.class)
+			.hasMessageContaining("arguments differ");
+	}
+
+	@Test
 	void offersAnIntelBuildToAnAppleSiliconMachineAndNeverTheReverse() {
 		// Rosetta runs the first; nothing runs the second, and failing at the download is
 		// better

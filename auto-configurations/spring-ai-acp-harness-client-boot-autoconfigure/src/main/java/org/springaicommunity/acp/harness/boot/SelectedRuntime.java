@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntimeProvider;
+import org.springaicommunity.acp.harness.runtime.CommandAcpHarnessRuntime;
 
 /**
  * The runtime {@code spring.ai.acp.harness.runtime} chose, resolved and validated before
@@ -27,7 +28,8 @@ import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntimeProvider;
  * after, so an application with both a compiled adapter and the registry on its classpath
  * gets the adapter for the agent it wrote one for — with its option ids, its
  * {@code _meta} tool names and, for Goose, its served transport — rather than a generic
- * download of the same binary.
+ * download of the same binary. Last comes an id nobody knows but whose tier-3 block names
+ * a {@code command}: that is a {@link CommandAcpHarnessRuntime}, which runs it.
  *
  * <p>
  * Left unset, {@code spring.ai.acp.harness.runtime} means the one adapter on the
@@ -55,10 +57,7 @@ public record SelectedRuntime(AcpHarnessRuntime runtime) {
 		}
 
 		AcpHarnessRuntime adapter = available.stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
-		AcpHarnessRuntime selected = adapter != null ? adapter : fromProviders(providers, id, adapterIds);
-		if (adapter == null) {
-			logger.info("No adapter claims runtime '{}'; it was resolved from a runtime provider", id);
-		}
+		AcpHarnessRuntime selected = adapter != null ? adapter : fromProviders(providers, id, adapterIds, properties);
 
 		requireKnownTierThreeRuntimes(properties, adapterIds, providers, selected);
 		return new SelectedRuntime(selected);
@@ -92,15 +91,26 @@ public record SelectedRuntime(AcpHarnessRuntime runtime) {
 	}
 
 	private static AcpHarnessRuntime fromProviders(List<AcpHarnessRuntimeProvider> providers, String id,
-			List<String> adapterIds) {
+			List<String> adapterIds, AcpProperties properties) {
 		for (AcpHarnessRuntimeProvider provider : providers) {
 			AcpHarnessRuntime resolved = provider.forId(id);
 			if (resolved != null) {
+				logger.info("No adapter claims runtime '{}'; it was resolved from a runtime provider", id);
 				return resolved;
 			}
 		}
+		if (hasCommand(properties, id)) {
+			logger.info("No adapter or runtime provider knows runtime '{}'; running its configured command", id);
+			return new CommandAcpHarnessRuntime(id);
+		}
 		throw new IllegalStateException("No AcpHarnessRuntime registered for spring.ai.acp.harness.runtime='" + id
-				+ "'; registered runtimes are " + adapterIds + suggestion(providers));
+				+ "'; registered runtimes are " + adapterIds + suggestion(providers)
+				+ ". To run an agent nobody knows, set spring.ai.acp.harness.runtimes." + id + ".command");
+	}
+
+	/** Whether the application said how to start {@code id} itself. */
+	private static boolean hasCommand(AcpProperties properties, String id) {
+		return properties.optionsFor(id).text(CommandAcpHarnessRuntime.COMMAND_OPTION) != null;
 	}
 
 	/**
@@ -132,7 +142,8 @@ public record SelectedRuntime(AcpHarnessRuntime runtime) {
 	 * pass on a machine with the registry jar and fail on one without it, which is a
 	 * difference no application wants to discover in production. So the id of the runtime
 	 * actually selected always passes, whatever supplied it, and the rest must be an
-	 * adapter or an id a provider will vouch for now.
+	 * adapter, an id a provider will vouch for now, or a block that names its own
+	 * {@code command} and so could be run if selected.
 	 */
 	private static void requireKnownTierThreeRuntimes(AcpProperties properties, List<String> adapterIds,
 			List<AcpHarnessRuntimeProvider> providers, AcpHarnessRuntime selected) {
@@ -143,7 +154,7 @@ public record SelectedRuntime(AcpHarnessRuntime runtime) {
 			if (known.contains(id)) {
 				continue;
 			}
-			if (providers.stream().anyMatch(provider -> provider.forId(id) != null)) {
+			if (hasCommand(properties, id) || providers.stream().anyMatch(provider -> provider.forId(id) != null)) {
 				continue;
 			}
 			unknown.add(id);

@@ -14,7 +14,7 @@ spring:
           opencode: { config: { share: disabled } }               # ignored until opencode is selected
 ```
 
-- **Only the selected runtime reads its block.** Blocks for the others are inert, so an application can keep settings for every agent it supports side by side. A block for an id that no adapter or registry can supply fails startup, which catches a misspelled runtime name.
+- **Only the selected runtime reads its block.** Blocks for the others are inert, so an application can keep settings for every agent it supports side by side. A block for an id that no adapter or registry can supply fails startup, which catches a misspelled runtime name, unless it names a `command` and so could [run that agent itself](index.md#your-own-agent).
 
 - **Applied last.** Whatever the adapter derives from portable properties (provider credentials, a bring-your-own endpoint) is written first, and the tier-3 block is laid over it. `env` therefore wins over every variable the adapter sets. For the config-file blocks the merge is by top-level key, so a top-level key you set replaces the adapter's value for that key, including a whole table.
 
