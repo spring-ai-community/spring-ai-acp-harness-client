@@ -1459,7 +1459,7 @@
 </span></code></pre></div>
 <ul>
 <li>
-<p><strong>Only the selected runtime reads its block.</strong> Blocks for the others are inert, so an application can keep settings for every agent it supports side by side. A block for an id that no adapter or registry can supply fails startup, which catches a misspelled runtime name.</p>
+<p><strong>Only the selected runtime reads its block.</strong> Blocks for the others are inert, so an application can keep settings for every agent it supports side by side. A block for an id that no adapter or registry can supply fails startup, which catches a misspelled runtime name, unless it names a <code>command</code> and so could <a href="../#your-own-agent">run that agent itself</a>.</p>
 </li>
 <li>
 <p><strong>Applied last.</strong> Whatever the adapter derives from portable properties (provider credentials, a bring-your-own endpoint) is written first, and the tier-3 block is laid over it. <code>env</code> therefore wins over every variable the adapter sets. For the config-file blocks the merge is by top-level key, so a top-level key you set replaces the adapter's value for that key, including a whole table.</p>

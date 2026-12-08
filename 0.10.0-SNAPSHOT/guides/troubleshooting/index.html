@@ -1508,7 +1508,15 @@
 </tr>
 <tr>
 <td>Startup fails: <em>No AcpHarnessRuntime registered for spring.ai.acp.harness.runtime='…'</em></td>
-<td>Add that runtime's starter, or <code>spring-ai-acp-harness-client-boot-starter-registry</code> for a registry id.</td>
+<td>Add that runtime's starter, or <code>spring-ai-acp-harness-client-boot-starter-registry</code> for a registry id. For an agent neither knows, set <code>spring.ai.acp.harness.runtimes.&lt;id&gt;.command</code>; see <a href="../../runtimes/#your-own-agent">Your own agent</a>.</td>
+</tr>
+<tr>
+<td><em>Runtime '…' starts '…', which is not on this JVM's PATH</em></td>
+<td>The program is found in a terminal but not by the JVM. Usually the JVM was started from an IDE launched from the Dock, Finder or a desktop menu, which does not read <code>~/.zshenv</code>, <code>~/.zprofile</code> or <code>~/.bashrc</code>. Set <code>spring.ai.acp.harness.runtimes.&lt;id&gt;.command</code> to the program's full path, start the IDE from a terminal, or add the directory to the desktop session's <code>PATH</code> (macOS: <code>sudo launchctl config user path "/opt/homebrew/bin:$PATH"</code>, then log in again).</td>
+</tr>
+<tr>
+<td>The agent exits at once with <em>env: node: No such file or directory</em> (or <code>python3</code>)</td>
+<td>The agent is a script, and its interpreter is not on the <code>PATH</code> it started with, which is the JVM's. Add it in the agent's environment: <code>spring.ai.acp.harness.runtimes.&lt;id&gt;.env.PATH</code>.</td>
 </tr>
 <tr>
 <td>Startup fails: <em>spring.ai.acp.harness.runtimes has options for unregistered runtime(s)</em></td>

@@ -1500,6 +1500,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#your-own-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your own agent
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1562,6 +1573,12 @@
 <td>whatever the <a href="https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json">ACP registry</a> publishes</td>
 <td>stdio</td>
 </tr>
+<tr>
+<td>any other id, e.g. <code>my-agent</code></td>
+<td><code>spring-ai-acp-harness-client-boot-starter</code></td>
+<td>the <code>command</code> in its <code>runtimes.&lt;id&gt;</code> block; see <a href="#your-own-agent">Your own agent</a></td>
+<td>stdio</td>
+</tr>
 </tbody>
 </table>
 <h2 id="how-the-runtime-is-selected">How the runtime is selected<a class="headerlink" href="#how-the-runtime-is-selected" title="Permanent link">&para;</a></h2>
@@ -1569,7 +1586,8 @@
 <li><strong>One adapter on the classpath</strong>: <code>spring.ai.acp.harness.runtime</code> may be left out.</li>
 <li><strong>Several adapters, or only the registry</strong>: it must be set. There is no default agent; startup fails with a message listing the choices.</li>
 <li><strong>A compiled adapter always wins</strong> over the registry for the same id, because it knows things the catalogue does not.</li>
-<li><strong>A <code>spring.ai.acp.harness.runtimes.&lt;id&gt;</code> block for an id nothing can supply</strong> fails startup rather than being silently ignored.</li>
+<li><strong>An id neither knows runs its own <code>command</code></strong>, if its <code>spring.ai.acp.harness.runtimes.&lt;id&gt;</code> block names one.</li>
+<li><strong>A <code>spring.ai.acp.harness.runtimes.&lt;id&gt;</code> block for an id nothing can supply</strong> fails startup rather than being silently ignored. A block that names a <code>command</code> can always be run, so it never fails this check.</li>
 </ul>
 <h2 id="swapping-the-runtime">Swapping the runtime<a class="headerlink" href="#swapping-the-runtime" title="Permanent link">&para;</a></h2>
 <p>There are three ways to move an application from one agent to another. None involves changing Java code.</p>
@@ -1687,7 +1705,7 @@
 <tr>
 <td><code>goose</code></td>
 <td>The <a href="https://block.github.io/goose/">goose CLI</a></td>
-<td><code>GOOSE_CLI_PATH</code> environment variable</td>
+<td><code>GOOSE_CLI_PATH</code>, or <code>spring.ai.acp.harness.runtimes.goose.command</code></td>
 </tr>
 <tr>
 <td><code>codex</code></td>
@@ -1702,11 +1720,27 @@
 <tr>
 <td>registry</td>
 <td>Nothing; <code>npx</code> or <code>uvx</code> for agents distributed through npm or PyPI</td>
-<td>Downloaded into <code>spring.ai.acp.harness.registry.cache</code></td>
+<td><code>spring.ai.acp.harness.runtimes.&lt;id&gt;.command</code> in place of <code>npx</code>, <code>uvx</code> or the download into <code>spring.ai.acp.harness.registry.cache</code></td>
 </tr>
 </tbody>
 </table>
-<p>A path set with <code>GOOSE_CLI_PATH</code> or <code>OPENCODE_CLI_PATH</code> is checked at startup, so a wrong value fails with a message naming the file. Everything else an agent can be told is covered in <a href="configuration/">Runtime Configuration</a>.</p>
+<p>A path set with <code>GOOSE_CLI_PATH</code>, <code>CODEX_ACP_CLI_PATH</code> or <code>OPENCODE_CLI_PATH</code> is checked at startup, so a wrong value fails with a message naming the file. Every launch command is checked again before the agent is started: a bare name such as <code>npx</code> must be on the JVM's own <code>PATH</code>, and a path must be an executable file. Otherwise the first connection fails with a message naming the property to set. An IDE started from the Dock, Finder or a desktop menu does not read shell startup files such as <code>~/.zshenv</code>, so a program found in a terminal may not be found there; see <a href="../guides/troubleshooting/">Troubleshooting</a>. Everything else an agent can be told is covered in <a href="configuration/">Runtime Configuration</a>.</p>
+<h2 id="your-own-agent">Your own agent<a class="headerlink" href="#your-own-agent" title="Permanent link">&para;</a></h2>
+<p>An agent no adapter and no registry entry knows (one you built, or an ACP adapter of your own) needs only the core starter and a <code>command</code>:</p>
+<div class="highlight"><span class="filename">application.yaml</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">spring</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">ai</span><span class="p">:</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">acp</span><span class="p">:</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">harness</span><span class="p">:</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">        </span><span class="nt">runtime</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-agent</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">        </span><span class="nt">runtimes</span><span class="p">:</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">          </span><span class="nt">my-agent</span><span class="p">:</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">            </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/opt/my-agent/bin/my-agent</span><span class="w">   </span><span class="c1"># a path, or a name on the JVM's PATH</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">            </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="w"> </span><span class="nv">--acp</span><span class="w"> </span><span class="p p-Indicator">]</span><span class="w">                       </span><span class="c1"># whatever makes it speak ACP over stdio</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">            </span><span class="nt">env</span><span class="p">:</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">              </span><span class="nt">MY_AGENT_TOKEN</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${MY_AGENT_TOKEN}</span>
+</span></code></pre></div>
+<p>It is treated like a <a href="registry/">registry agent</a>: only the portable option vocabulary (<code>model</code>, <code>mode</code>, <code>provider</code>) is negotiated, provider credentials reach it as <code>&lt;API_TYPE&gt;_API_KEY</code> and <code>&lt;API_TYPE&gt;_BASE_URL</code>, and a tool's name is taken only from the <code>rawInput</code> the agent sends, never from the title. An agent that needs more than that (its own option ids, config files or credential handling) needs an adapter: an <code>AcpHarnessRuntime</code> bean whose <code>id()</code> is the runtime's name.</p>
+<p>To run a registry agent from a copy you installed yourself, set <code>command</code> on its own id instead; see <a href="registry/#running-a-copy-you-installed">Running a copy you installed</a>.</p>
 
 
 

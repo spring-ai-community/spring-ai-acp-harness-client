@@ -893,6 +893,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registry Agents
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -909,6 +927,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#running-a-copy-you-installed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a copy you installed
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -1421,6 +1469,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#running-a-copy-you-installed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running a copy you installed
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1463,7 +1530,20 @@
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">            </span><span class="nt">env</span><span class="p">:</span>
 </span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">              </span><span class="nt">GEMINI_API_KEY</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${GEMINI_API_KEY}</span>
 </span></code></pre></div>
-<p>A registry agent has only two tier-3 keys, <code>args</code> and <code>env</code>, because nothing is known about its config files. It reaches the negotiated tier only through ACP's own option categories and the obvious ids <code>model</code>, <code>mode</code> and <code>provider</code>. Provider credentials reach it as <code>&lt;API_TYPE&gt;_API_KEY</code> and <code>&lt;API_TYPE&gt;_BASE_URL</code>; anything else goes in <code>env</code>.</p>
+<p>A registry agent has only three tier-3 keys, <code>command</code>, <code>args</code> and <code>env</code>, because nothing is known about its config files. It reaches the negotiated tier only through ACP's own option categories and the obvious ids <code>model</code>, <code>mode</code> and <code>provider</code>. Provider credentials reach it as <code>&lt;API_TYPE&gt;_API_KEY</code> and <code>&lt;API_TYPE&gt;_BASE_URL</code>; anything else goes in <code>env</code>.</p>
+<h2 id="running-a-copy-you-installed">Running a copy you installed<a class="headerlink" href="#running-a-copy-you-installed" title="Permanent link">&para;</a></h2>
+<p><code>command</code> runs an agent you installed yourself instead of fetching it: it replaces <code>npx -y &lt;package&gt;</code>, <code>uvx &lt;package&gt;</code> or the downloaded binary. The registry's own arguments and environment still apply, since they are what make the agent speak ACP, and <code>args</code> still comes after them:</p>
+<div class="highlight"><span class="filename">application.yaml</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">spring</span><span class="p">:</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">ai</span><span class="p">:</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">acp</span><span class="p">:</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="nt">harness</span><span class="p">:</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">        </span><span class="nt">runtime</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">github-copilot-cli</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">        </span><span class="nt">runtimes</span><span class="p">:</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">          </span><span class="nt">github-copilot-cli</span><span class="p">:</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">            </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/opt/homebrew/bin/copilot</span><span class="w">   </span><span class="c1"># runs `copilot --acp`, not `npx -y @github/copilot@… --acp`</span>
+</span></code></pre></div>
+<p>Nothing is downloaded and no checksum is checked, because nothing is fetched. A <code>command</code> also runs a binary agent on a platform the registry publishes no build for, provided its builds for other platforms all launch with the same arguments.</p>
+<p>An agent distributed through npm is a Node.js script, and starts with <code>#!/usr/bin/env node</code>. It looks for <code>node</code> on the <code>PATH</code> it was started with, which is the JVM's. If that <code>PATH</code> lacks it, add <code>PATH</code> to the agent's <code>env</code> block.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>A registry agent is an executable downloaded from the internet and run with your application's credentials in its environment. Several binary agents publish no checksum; running one requires <code>spring.ai.acp.harness.registry.require-checksum: false</code>, which you should set only deliberately. Pin the catalogue with a <code>file:</code> URL in <code>spring.ai.acp.harness.registry.url</code> for reproducible builds.</p>
