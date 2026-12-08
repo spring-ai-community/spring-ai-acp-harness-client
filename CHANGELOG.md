@@ -5,6 +5,12 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ## [0.10.0] - Unreleased
 
+### Changed
+
+- A new logo: a Spring-green leaf with circuit veins, joined to three agent nodes on a harness
+  ring, in place of the sock. The documentation site has a simpler favicon of the same leaf that
+  still reads at 16 px. Drawn from a design by @arnabnandy7 in #36.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
