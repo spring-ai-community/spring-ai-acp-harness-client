@@ -5,8 +5,22 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 
 ## [0.10.0] - Unreleased
 
+### Added
+
+- `spring.ai.acp.harness.runtimes.<id>.command` for every runtime: Goose (as Codex and OpenCode
+  already had it) and registry agents. For a registry agent it replaces `npx -y <package>`,
+  `uvx <package>` or the downloaded binary and keeps the registry's own arguments and
+  environment, so `command: /opt/homebrew/bin/copilot` runs `copilot --acp`. (#52)
+- An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
+  `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
+  It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
+
 ### Changed
 
+- A launch command the JVM cannot run is refused before the agent is started, with a message that
+  names `spring.ai.acp.harness.runtimes.<id>.command` and the usual cause: an IDE launched from
+  the desktop does not read shell startup files, so `npx` is found in a terminal and not there.
+  It used to surface as *Cannot run program* inside *Failed to initialize*. (#52)
 - A new logo: a Spring-green leaf with circuit veins, joined to three agent nodes on a harness
   ring, in place of the sock. The documentation site has a simpler favicon of the same leaf that
   still reads at 16 px. Drawn from a design by @arnabnandy7 in #36.

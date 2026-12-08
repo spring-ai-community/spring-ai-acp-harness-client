@@ -1,6 +1,5 @@
 package org.springaicommunity.acp.harness.registry;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,9 +47,16 @@ import com.agentclientprotocol.sdk.spec.AcpSchema;
  *         runtime: gemini
  *         runtimes:
  *           gemini:
+ *             command: /opt/homebrew/bin/gemini # instead of npx, uvx or a download
  *             args: [--yolo]                    # appended to what the registry supplies
  *             env: { GEMINI_API_KEY: "${KEY}" }
  * }</pre>
+ *
+ * <p>
+ * A {@code command} replaces only how the agent is obtained: {@code npx -y <package>},
+ * {@code uvx <package>} or the downloaded binary. The registry's own arguments and
+ * environment still apply, since they are what make the agent speak ACP, so a locally
+ * installed agent is launched exactly as the registry would have launched its own copy.
  */
 public class RegistryAcpHarnessRuntime implements AcpHarnessRuntime {
 
@@ -87,24 +93,57 @@ public class RegistryAcpHarnessRuntime implements AcpHarnessRuntime {
 			throw new AcpHarnessInstaller.AcpHarnessInstallException(
 					"The ACP registry says nothing about how to obtain '" + entry.id() + "'");
 		}
+		String command = settings.runtimeOptions().text("command");
 		return switch (distribution) {
-			case RegistryEntry.Distribution.Binary binary -> launchBinary(binary, settings);
-			case RegistryEntry.Distribution.Npx npx ->
-				stdio("npx", prepend(List.of("-y", npx.packageSpec()), npx.args(), settings), npx.env(), settings);
-			case RegistryEntry.Distribution.Uvx uvx ->
-				stdio("uvx", prepend(List.of(uvx.packageSpec()), uvx.args(), settings), uvx.env(), settings);
+			case RegistryEntry.Distribution.Binary binary -> launchBinary(binary, command, settings);
+			case RegistryEntry.Distribution.Npx npx -> command == null
+					? stdio("npx", prepend(List.of("-y", npx.packageSpec()), npx.args(), settings), npx.env(), settings)
+					: stdio(command, prepend(List.of(), npx.args(), settings), npx.env(), settings);
+			case RegistryEntry.Distribution.Uvx uvx -> command == null
+					? stdio("uvx", prepend(List.of(uvx.packageSpec()), uvx.args(), settings), uvx.env(), settings)
+					: stdio(command, prepend(List.of(), uvx.args(), settings), uvx.env(), settings);
 		};
 	}
 
-	private AcpHarnessLaunchSpec launchBinary(RegistryEntry.Distribution.Binary binary, AcpHarnessSettings settings) {
+	/**
+	 * Downloads this platform's build, or, given a {@code command}, downloads nothing and
+	 * runs that with the build's arguments.
+	 *
+	 * <p>
+	 * A command is also how an agent runs on a platform the registry publishes no build
+	 * for. Its arguments then come from the builds there are, provided they agree; the
+	 * registry has entries whose arguments differ by platform, and picking one of them
+	 * would be a guess.
+	 */
+	private AcpHarnessLaunchSpec launchBinary(RegistryEntry.Distribution.Binary binary, @Nullable String command,
+			AcpHarnessSettings settings) {
 		RegistryEntry.Artifact artifact = binary.forPlatform(platform);
-		if (artifact == null) {
-			throw new AcpHarnessInstaller.AcpHarnessInstallException(
-					"The ACP registry publishes no build of '" + entry.id() + "' for " + platform.id() + "; it has "
-							+ binary.artifacts().keySet().stream().sorted().toList());
+		if (artifact == null && command != null) {
+			artifact = sharedArtifact(binary);
 		}
-		Path command = installer.install(entry, artifact);
-		return stdio(command.toString(), prepend(List.of(), artifact.args(), settings), artifact.env(), settings);
+		if (artifact == null) {
+			throw new AcpHarnessInstaller.AcpHarnessInstallException("The ACP registry publishes no build of '"
+					+ entry.id() + "' for " + platform.id() + "; it has "
+					+ binary.artifacts().keySet().stream().sorted().toList()
+					+ (command == null ? "" : ", whose arguments differ, so a configured command cannot borrow them"));
+		}
+		String launched = command == null ? installer.install(entry, artifact).toString() : command;
+		return stdio(launched, prepend(List.of(), artifact.args(), settings), artifact.env(), settings);
+	}
+
+	/**
+	 * Any one of the builds, if all of them launch with the same arguments and
+	 * environment; null if they differ or there are none.
+	 */
+	private static RegistryEntry.@Nullable Artifact sharedArtifact(RegistryEntry.Distribution.Binary binary) {
+		List<RegistryEntry.Artifact> artifacts = List.copyOf(binary.artifacts().values());
+		if (artifacts.isEmpty()) {
+			return null;
+		}
+		RegistryEntry.Artifact first = artifacts.getFirst();
+		boolean agree = artifacts.stream()
+			.allMatch(other -> other.args().equals(first.args()) && other.env().equals(first.env()));
+		return agree ? first : null;
 	}
 
 	/**

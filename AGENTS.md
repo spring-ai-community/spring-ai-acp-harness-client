@@ -94,7 +94,10 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
   `AcpHarnessRuntime` SPI (launch spec, provisioning, candidate option ids).
   `spring-ai-acp-harness-client-runtime-registry` implements `AcpHarnessRuntimeProvider`: launches any registry
   agent from catalogue data with SHA-256-verified downloads. A compiled adapter always wins
-  over the registry for the same id.
+  over the registry for the same id. Last, an id neither knows whose tier-3 block names a
+  `command` runs as core's `CommandAcpHarnessRuntime` (same generic behaviour as a registry agent).
+  `runtimes.<id>.command` works for every runtime; for a registry agent it replaces only the
+  launcher (`npx`/`uvx`/download), keeping the registry's args.
 - **spring-ai-acp-harness-client-boot-autoconfigure / starters**: `spring-ai-acp-harness-client-boot-starter` carries no
   agent; `spring-ai-acp-harness-client-boot-starter-{goose,codex,opencode,registry}` each add one.
   `spring.ai.acp.harness.runtime` has no default (unset = the only adapter on the classpath).

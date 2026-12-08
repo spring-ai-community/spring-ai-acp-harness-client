@@ -20,7 +20,26 @@ spring:
               GEMINI_API_KEY: ${GEMINI_API_KEY}
 ```
 
-A registry agent has only two tier-3 keys, `args` and `env`, because nothing is known about its config files. It reaches the negotiated tier only through ACP's own option categories and the obvious ids `model`, `mode` and `provider`. Provider credentials reach it as `<API_TYPE>_API_KEY` and `<API_TYPE>_BASE_URL`; anything else goes in `env`.
+A registry agent has only three tier-3 keys, `command`, `args` and `env`, because nothing is known about its config files. It reaches the negotiated tier only through ACP's own option categories and the obvious ids `model`, `mode` and `provider`. Provider credentials reach it as `<API_TYPE>_API_KEY` and `<API_TYPE>_BASE_URL`; anything else goes in `env`.
+
+## Running a copy you installed
+
+`command` runs an agent you installed yourself instead of fetching it: it replaces `npx -y <package>`, `uvx <package>` or the downloaded binary. The registry's own arguments and environment still apply, since they are what make the agent speak ACP, and `args` still comes after them:
+
+```yaml title="application.yaml"
+spring:
+  ai:
+    acp:
+      harness:
+        runtime: github-copilot-cli
+        runtimes:
+          github-copilot-cli:
+            command: /opt/homebrew/bin/copilot   # runs `copilot --acp`, not `npx -y @github/copilot@… --acp`
+```
+
+Nothing is downloaded and no checksum is checked, because nothing is fetched. A `command` also runs a binary agent on a platform the registry publishes no build for, provided its builds for other platforms all launch with the same arguments.
+
+An agent distributed through npm is a Node.js script, and starts with `#!/usr/bin/env node`. It looks for `node` on the `PATH` it was started with, which is the JVM's. If that `PATH` lacks it, add `PATH` to the agent's `env` block.
 
 !!! warning
 

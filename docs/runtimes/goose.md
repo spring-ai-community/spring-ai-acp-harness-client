@@ -9,6 +9,7 @@ spring:
       harness:
         runtimes:
           goose:
+            command: /opt/goose/bin/goose          # instead of GOOSE_CLI_PATH, or goose on the PATH
             builtins: [ developer, todo, skills ]  # --with-builtin; a comma-separated string works too
             env:                                   # environment for the goose process, applied last
               GOOSE_THINKING_EFFORT: high

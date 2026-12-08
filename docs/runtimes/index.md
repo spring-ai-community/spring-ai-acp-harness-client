@@ -8,13 +8,15 @@ A runtime is an adapter that knows how to launch one agent and what that agent c
 | `codex` | `spring-ai-acp-harness-client-boot-starter-codex` | `npx -y @agentclientprotocol/codex-acp@2.13.0` | stdio |
 | `opencode` | `spring-ai-acp-harness-client-boot-starter-opencode` | `opencode acp` | stdio |
 | any registry id, e.g. `gemini` | `spring-ai-acp-harness-client-boot-starter-registry` | whatever the [ACP registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) publishes | stdio |
+| any other id, e.g. `my-agent` | `spring-ai-acp-harness-client-boot-starter` | the `command` in its `runtimes.<id>` block; see [Your own agent](#your-own-agent) | stdio |
 
 ## How the runtime is selected
 
 - **One adapter on the classpath**: `spring.ai.acp.harness.runtime` may be left out.
 - **Several adapters, or only the registry**: it must be set. There is no default agent; startup fails with a message listing the choices.
 - **A compiled adapter always wins** over the registry for the same id, because it knows things the catalogue does not.
-- **A `spring.ai.acp.harness.runtimes.<id>` block for an id nothing can supply** fails startup rather than being silently ignored.
+- **An id neither knows runs its own `command`**, if its `spring.ai.acp.harness.runtimes.<id>` block names one.
+- **A `spring.ai.acp.harness.runtimes.<id>` block for an id nothing can supply** fails startup rather than being silently ignored. A block that names a `command` can always be run, so it never fails this check.
 
 ## Swapping the runtime
 
@@ -103,9 +105,31 @@ Most configuration is portable and carries over unchanged. These are the excepti
 
 | Runtime | What must be on the machine | Pointing at a specific binary |
 | --- | --- | --- |
-| `goose` | The [goose CLI](https://block.github.io/goose/) | `GOOSE_CLI_PATH` environment variable |
+| `goose` | The [goose CLI](https://block.github.io/goose/) | `GOOSE_CLI_PATH`, or `spring.ai.acp.harness.runtimes.goose.command` |
 | `codex` | Node.js with `npx` (codex-acp is downloaded on first start) | `CODEX_ACP_CLI_PATH`, or `spring.ai.acp.harness.runtimes.codex.command` |
 | `opencode` | The [OpenCode CLI](https://opencode.ai) | `OPENCODE_CLI_PATH`, or `spring.ai.acp.harness.runtimes.opencode.command` |
-| registry | Nothing; `npx` or `uvx` for agents distributed through npm or PyPI | Downloaded into `spring.ai.acp.harness.registry.cache` |
+| registry | Nothing; `npx` or `uvx` for agents distributed through npm or PyPI | `spring.ai.acp.harness.runtimes.<id>.command` in place of `npx`, `uvx` or the download into `spring.ai.acp.harness.registry.cache` |
 
-A path set with `GOOSE_CLI_PATH` or `OPENCODE_CLI_PATH` is checked at startup, so a wrong value fails with a message naming the file. Everything else an agent can be told is covered in [Runtime Configuration](configuration.md).
+A path set with `GOOSE_CLI_PATH`, `CODEX_ACP_CLI_PATH` or `OPENCODE_CLI_PATH` is checked at startup, so a wrong value fails with a message naming the file. Every launch command is checked again before the agent is started: a bare name such as `npx` must be on the JVM's own `PATH`, and a path must be an executable file. Otherwise the first connection fails with a message naming the property to set. An IDE started from the Dock, Finder or a desktop menu does not read shell startup files such as `~/.zshenv`, so a program found in a terminal may not be found there; see [Troubleshooting](../guides/troubleshooting.md). Everything else an agent can be told is covered in [Runtime Configuration](configuration.md).
+
+## Your own agent
+
+An agent no adapter and no registry entry knows (one you built, or an ACP adapter of your own) needs only the core starter and a `command`:
+
+```yaml title="application.yaml"
+spring:
+  ai:
+    acp:
+      harness:
+        runtime: my-agent
+        runtimes:
+          my-agent:
+            command: /opt/my-agent/bin/my-agent   # a path, or a name on the JVM's PATH
+            args: [ --acp ]                       # whatever makes it speak ACP over stdio
+            env:
+              MY_AGENT_TOKEN: ${MY_AGENT_TOKEN}
+```
+
+It is treated like a [registry agent](registry.md): only the portable option vocabulary (`model`, `mode`, `provider`) is negotiated, provider credentials reach it as `<API_TYPE>_API_KEY` and `<API_TYPE>_BASE_URL`, and a tool's name is taken only from the `rawInput` the agent sends, never from the title. An agent that needs more than that (its own option ids, config files or credential handling) needs an adapter: an `AcpHarnessRuntime` bean whose `id()` is the runtime's name.
+
+To run a registry agent from a copy you installed yourself, set `command` on its own id instead; see [Running a copy you installed](registry.md#running-a-copy-you-installed).

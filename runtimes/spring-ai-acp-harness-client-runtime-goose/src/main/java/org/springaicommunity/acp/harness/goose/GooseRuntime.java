@@ -59,6 +59,7 @@ import com.agentclientprotocol.sdk.spec.AcpSchema;
  * Tier-3 options, under {@code spring.ai.acp.harness.runtimes.goose}:
  *
  * <pre>{@code
+ * command: /opt/goose/bin/goose  # instead of GOOSE_CLI_PATH, or goose on the PATH
  * builtins: developer,todo     # --with-builtin, comma-separated or a YAML list
  * env: { GOOSE_DISABLE_KEYRING: "1" }
  * serve:
@@ -159,7 +160,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	private AcpHarnessLaunchSpec stdio(AcpHarnessSettings settings) {
 		List<String> args = new ArrayList<>(List.of("acp"));
 		builtins(settings, args);
-		return new AcpHarnessLaunchSpec.Stdio(executable, args, environment(settings));
+		return new AcpHarnessLaunchSpec.Stdio(command(settings), args, environment(settings));
 	}
 
 	/**
@@ -194,8 +195,8 @@ public class GooseRuntime implements AcpHarnessRuntime {
 		Map<String, String> env = new LinkedHashMap<>(environment(settings));
 		env.put(SECRET_KEY_ENV, secret);
 
-		AcpHarnessLaunchSpec.ManagedProcess process = new AcpHarnessLaunchSpec.ManagedProcess(executable, args, env,
-				URI.create("http://" + host + ":" + port + "/health"), startupTimeout(options));
+		AcpHarnessLaunchSpec.ManagedProcess process = new AcpHarnessLaunchSpec.ManagedProcess(command(settings), args,
+				env, URI.create("http://" + host + ":" + port + "/health"), startupTimeout(options));
 
 		return new AcpHarnessLaunchSpec.WebSocket(URI.create("ws://" + host + ":" + port + "/acp"),
 				Map.of(SECRET_KEY_HEADER, secret), process);
@@ -506,6 +507,15 @@ public class GooseRuntime implements AcpHarnessRuntime {
 			case PROVIDER -> provider.isByo() && providerName(provider) != null;
 			case MODE -> false;
 		};
+	}
+
+	/**
+	 * The application's {@code command}, ahead of what the environment or the PATH
+	 * supplies, as for OpenCode and Codex.
+	 */
+	private String command(AcpHarnessSettings settings) {
+		String configured = settings.runtimeOptions().text("command");
+		return configured == null ? executable : configured;
 	}
 
 	/** Prefers the explicit path the buildpack exports, then falls back to the PATH. */
