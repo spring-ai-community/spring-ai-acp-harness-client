@@ -24,6 +24,8 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 - A new logo: a Spring-green leaf with circuit veins, joined to three agent nodes on a harness
   ring, in place of the sock. The documentation site has a simpler favicon of the same leaf that
   still reads at 16 px. Drawn from a design by @arnabnandy7 in #36.
+- The Codex adapter runs `@agentclientprotocol/codex-acp@2.14.1` by default, up from 2.13.0. The
+  bundled registry snapshot moves to goose 1.63.0, codex-acp 2.14.1 and OpenCode 2.5.1.
 
 ## [0.9.0] - 2026-12-07
 
