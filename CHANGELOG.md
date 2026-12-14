@@ -57,9 +57,9 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   canonical constructor must pass one (`EnvironmentSettings.inherited()` keeps the old
   behaviour); the builder is unaffected.
 
-- ACP Java SDK 0.83.0, up from 0.80.0. Its
-  [CHANGELOG](https://github.com/agentclientprotocol/java-sdk/blob/v0.83.0/CHANGELOG.md) lists
-  the breaking changes of 0.81.0, 0.82.0 and 0.83.0, most of them on the agent side. What
+- ACP Java SDK 0.84.0, up from 0.80.0. Its
+  [CHANGELOG](https://github.com/agentclientprotocol/java-sdk/blob/v0.84.0/CHANGELOG.md) lists
+  the breaking changes of 0.81.0 to 0.84.0, most of them on the agent side. What
   shows through this library:
   - An HTTP MCP server is sent only to an agent that advertises `mcpCapabilities.http`; the SDK
     refuses `session/new` otherwise, and the error names the capability. goose 1.61.1,
@@ -70,7 +70,9 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
     `UnsupportedProtocolVersionException` and the same explanation. No supported agent answers
     above what it was offered.
   - `session/cancel` answers the session's open permission requests itself. A `PermissionPrompt`
-    still deciding one is interrupted, as before.
+    still deciding one is interrupted, as before. Since 0.84.0 the agent receives
+    `session/cancel` before those answers, so a turn cancelled or timed out while a permission
+    was pending ends `cancelled` rather than resuming from the refusal and ending `end_turn`.
   - `spring-ai-acp-harness-client-test` no longer depends on `acp-test`: `ScriptedAcpAgent` uses
     the in-process transport acp-core now ships, which also keeps Jackson 2 off its classpath.
 
