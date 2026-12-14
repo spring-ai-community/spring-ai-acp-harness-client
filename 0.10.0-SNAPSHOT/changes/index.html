@@ -2496,9 +2496,9 @@
   behaviour); the builder is unaffected.</p>
 </li>
 <li>
-<p>ACP Java SDK 0.83.0, up from 0.80.0. Its
-  <a href="https://github.com/agentclientprotocol/java-sdk/blob/v0.83.0/CHANGELOG.md">CHANGELOG</a> lists
-  the breaking changes of 0.81.0, 0.82.0 and 0.83.0, most of them on the agent side. What
+<p>ACP Java SDK 0.84.0, up from 0.80.0. Its
+  <a href="https://github.com/agentclientprotocol/java-sdk/blob/v0.84.0/CHANGELOG.md">CHANGELOG</a> lists
+  the breaking changes of 0.81.0 to 0.84.0, most of them on the agent side. What
   shows through this library:</p>
 </li>
 <li>An HTTP MCP server is sent only to an agent that advertises <code>mcpCapabilities.http</code>; the SDK
@@ -2510,7 +2510,9 @@
     <code>UnsupportedProtocolVersionException</code> and the same explanation. No supported agent answers
     above what it was offered.</li>
 <li><code>session/cancel</code> answers the session's open permission requests itself. A <code>PermissionPrompt</code>
-    still deciding one is interrupted, as before.</li>
+    still deciding one is interrupted, as before. Since 0.84.0 the agent receives
+    <code>session/cancel</code> before those answers, so a turn cancelled or timed out while a permission
+    was pending ends <code>cancelled</code> rather than resuming from the refusal and ending <code>end_turn</code>.</li>
 <li><code>spring-ai-acp-harness-client-test</code> no longer depends on <code>acp-test</code>: <code>ScriptedAcpAgent</code> uses
     the in-process transport acp-core now ships, which also keeps Jackson 2 off its classpath.</li>
 </ul>
