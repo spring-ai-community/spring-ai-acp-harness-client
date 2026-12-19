@@ -6,7 +6,7 @@ repository. `CLAUDE.md` imports this file; keep project guidance here.
 ## What this is
 
 `spring-ai-acp-harness-client`: a Spring Boot 4 / Java 21 library that drives any Agent Client Protocol (ACP)
-coding agent (Goose, Codex, OpenCode, or any of the ~41 in the ACP registry) behind one API,
+coding agent (Goose, Codex, OpenCode, or any agent in the ACP registry) behind one API,
 selected by `spring.ai.acp.harness.runtime`. Successor to the `java-wrapper` module of `../goose-buildpack`.
 Built on the official `com.agentclientprotocol:acp-core` (pre-1.0, pinned exactly) with its
 Jackson 3 JSON module, `acp-json-jackson3`; nothing here uses Jackson 2. Packaging the
