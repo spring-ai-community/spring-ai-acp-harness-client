@@ -233,7 +233,7 @@ method, rather than failing on the wire with a code the caller has to interpret.
 
 ## An agent nobody wrote an adapter for
 
-Set `spring.ai.acp.harness.runtime` to any of the 41 agents the ACP registry publishes, add
+Set `spring.ai.acp.harness.runtime` to any agent the ACP registry publishes, add
 `spring-ai-acp-harness-client-boot-starter-registry`, and the agent is resolved from a cached catalogue snapshot,
 downloaded, checked against its published SHA-256 and launched:
 
