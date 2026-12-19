@@ -1,7 +1,9 @@
 package org.springaicommunity.acp.harness.registry;
 
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -186,12 +188,27 @@ class RegistryAcpHarnessRuntimeTests {
 	}
 
 	@Test
-	void willNotGuessWhichPlatformsArgumentsAConfiguredCommandShouldBorrow() {
+	void willNotGuessWhichPlatformsArgumentsAConfiguredCommandShouldBorrow() throws Exception {
+		// Its own catalogue: the bundled snapshot follows the live registry, where an
+		// agent
+		// whose arguments differ by platform today may not tomorrow.
+		Path catalogue = workspace.resolve("registry.json");
+		Files.writeString(catalogue,
+				"""
+						{"agents": [{
+						  "id": "split-agent", "name": "Split Agent", "version": "1.0.0",
+						  "distribution": {"binary": {
+						    "darwin-aarch64": {"archive": "https://example.invalid/a.tar.gz", "cmd": "./split", "args": ["acp"]},
+						    "linux-x86_64": {"archive": "https://example.invalid/b.tar.gz", "cmd": "./split", "args": ["--acp"]}}}
+						}]}
+						""");
+		AcpHarnessRegistry registry = new AcpHarnessRegistry(
+				new RegistrySettings(catalogue.toUri(), workspace.resolve("cache"), Duration.ZERO, false, true, null));
 		RegistryAcpHarnessRuntime runtime = new RegistryAcpHarnessRuntime(
-				java.util.Objects.requireNonNull(registry().find("antigravity-acp")),
+				java.util.Objects.requireNonNull(registry.find("split-agent")),
 				new AcpHarnessInstaller(offlineSettings()), new Platform("plan9", "sparc"));
 
-		assertThatThrownBy(() -> runtime.launch(settings(Map.of("command", "/usr/local/bin/antigravity"))))
+		assertThatThrownBy(() -> runtime.launch(settings(Map.of("command", "/usr/local/bin/split"))))
 			.isInstanceOf(AcpHarnessInstaller.AcpHarnessInstallException.class)
 			.hasMessageContaining("arguments differ");
 	}
