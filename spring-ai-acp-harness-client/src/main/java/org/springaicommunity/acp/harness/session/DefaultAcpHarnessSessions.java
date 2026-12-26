@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
@@ -11,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
+import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.Validation;
 import org.springaicommunity.acp.harness.mcp.McpAccess;
@@ -47,7 +49,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	private final SessionRegistry registry;
 
 	/** Applies the negotiated tier to a session this class has just bound. */
-	private final Consumer<AcpHarnessSession> configure;
+	private final BiConsumer<AcpHarnessSession, AcpHarnessSettings> configure;
 
 	/**
 	 * Routes the re-declared MCP servers through the proxy, exactly as a new session's
@@ -63,13 +65,13 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	public DefaultAcpHarnessSessions(com.agentclientprotocol.sdk.client.AcpAsyncClient acp, String runtimeId,
 			AcpHarnessSettings settings, AcpSchema.@Nullable AgentCapabilities capabilities, SessionRegistry registry,
 			Consumer<AcpHarnessSession> configure) {
-		this(acp, runtimeId, settings, capabilities, registry, configure,
+		this(acp, runtimeId, settings, capabilities, registry, (session, effective) -> configure.accept(session),
 				new McpAccess(settings.mcp().credentials(), settings.timeout()));
 	}
 
 	public DefaultAcpHarnessSessions(com.agentclientprotocol.sdk.client.AcpAsyncClient acp, String runtimeId,
 			AcpHarnessSettings settings, AcpSchema.@Nullable AgentCapabilities capabilities, SessionRegistry registry,
-			Consumer<AcpHarnessSession> configure, McpAccess mcpAccess) {
+			BiConsumer<AcpHarnessSession, AcpHarnessSettings> configure, McpAccess mcpAccess) {
 		this.mcpAccess = mcpAccess;
 		this.acp = acp;
 		this.runtimeId = runtimeId;
@@ -147,7 +149,8 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	 * copy of the conversation would stay stored under an id nobody was told.
 	 */
 	@Override
-	public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
+	public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+			AcpHarnessOptions options) {
 		require(Operation.FORK);
 		Validation.requireName(name, "session name");
 		AcpHarnessSession original = registry.find(source);
@@ -172,7 +175,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 		try {
 			AcpHarnessSession fork = registry.adopt(name, response.sessionId(), principal, grant::close);
 			fork.advertised(AdvertisedSessionConfig.of(response.configOptions(), response.modes()));
-			configure.accept(fork);
+			configure.accept(fork, settings.merge(options));
 			logger.debug("Forked session '{}' into '{}' as {}", source, name, response.sessionId());
 			return fork;
 		}
@@ -235,7 +238,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 					: sendResume(sessionId, servers);
 			attached = true;
 			session.advertised(advertised);
-			configure.accept(session);
+			configure.accept(session, settings);
 			logger.debug("Bound session '{}' to {} via {}", name, sessionId, operation.method());
 			return session;
 		}

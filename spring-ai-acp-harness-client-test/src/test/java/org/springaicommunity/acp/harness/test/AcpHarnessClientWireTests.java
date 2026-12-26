@@ -627,6 +627,35 @@ class AcpHarnessClientWireTests {
 	}
 
 	@Test
+	void aForksOwnModeIsAppliedBeforeItsFirstPromptAndNotToItsSource() {
+		var mode = org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption.MODE;
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.sessionOperations("fork", "delete")
+			.select("mode", "mode", "auto", "auto", "approve")
+			.build(); AcpHarnessClient client = connect(agent, settings().build())) {
+			var source = client.openSession("review");
+			var restricted = org.springaicommunity.acp.harness.config.AcpHarnessOptions.builder()
+				.mode("approve")
+				.build();
+
+			var fork = client.sessions().fork("review", "question", null, restricted);
+
+			assertThat(fork.configuration().applied(mode)).isEqualTo("approve");
+			assertThat(source.configuration().applied(mode)).isNull();
+			assertThat(agent.prompts()).isZero();
+
+			client.prompt().session("question").options(restricted).user("why?").call();
+			assertThat(agent.configSets()).hasSize(1);
+
+			var impossible = org.springaicommunity.acp.harness.config.AcpHarnessOptions.builder()
+				.mode("made-up")
+				.build();
+			var unrestricted = client.sessions().fork("review", "other", null, impossible);
+			assertThat(unrestricted.configuration().applied(mode)).isNull();
+		}
+	}
+
+	@Test
 	void anAdaptersMcpWorkaroundPutsEveryHttpServerBehindTheProxyEvenWithoutCredentials() throws Exception {
 		AcpHarnessRuntime withWorkaround = new ScriptedRuntime() {
 			@Override

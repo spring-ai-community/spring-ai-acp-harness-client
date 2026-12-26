@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 
 /**
  * The conversations an agent has, as opposed to the turns run in them.
@@ -97,10 +98,27 @@ public interface AcpHarnessSessions {
 
 	/** {@link #fork(String, String)} by a caller acting for {@code principal}. */
 	default AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
-		if (principal == null) {
+		return fork(source, name, principal, AcpHarnessOptions.none());
+	}
+
+	/**
+	 * Same, configured with {@code options} over this client's settings before it is
+	 * returned, so what the agent applied can be read from
+	 * {@link AcpHarnessSession#configuration()} <em>before</em> the fork's first prompt.
+	 * A fork that depends on a mode to restrict it should check there: with
+	 * {@code on-unsupported: warn}, a mode the agent refuses is only logged.
+	 *
+	 * <p>
+	 * Pass the same options with each prompt to the fork. One without them asks for the
+	 * client's own settings again.
+	 */
+	default AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+			AcpHarnessOptions options) {
+		if (principal == null && options.equals(AcpHarnessOptions.none())) {
 			return fork(source, name);
 		}
-		throw new UnsupportedOperationException(getClass().getName() + " does not support session principals");
+		throw new UnsupportedOperationException(
+				getClass().getName() + " does not support forking for a principal or with options");
 	}
 
 	/**

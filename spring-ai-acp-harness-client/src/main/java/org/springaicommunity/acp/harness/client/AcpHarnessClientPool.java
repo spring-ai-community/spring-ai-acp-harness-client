@@ -773,7 +773,8 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 		 * conversation to copy is in that process, up to the turn it may be running.
 		 */
 		@Override
-		public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
+		public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+				AcpHarnessOptions options) {
 			requireOpen();
 			AcpHarnessClient client;
 			synchronized (placement) {
@@ -794,7 +795,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 				}
 			}
 			try {
-				return client.sessions().fork(source, name, principal);
+				return client.sessions().fork(source, name, principal, options);
 			}
 			catch (RuntimeException ex) {
 				assignment.remove(name);

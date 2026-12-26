@@ -683,7 +683,8 @@ class AcpHarnessClientPoolTests {
 			}
 
 			@Override
-			public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
+			public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+					AcpHarnessOptions options) {
 				if (forksFail) {
 					throw new IllegalStateException("the agent refused");
 				}

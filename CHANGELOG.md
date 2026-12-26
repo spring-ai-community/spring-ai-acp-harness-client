@@ -16,7 +16,7 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
 - `AcpHarnessSessions.fork(source, name)`: copies an open session into a new one with ACP's
   `session/fork`, for a question on the side that the conversation itself never sees. It works
-  while the source is mid-turn, keeps to the source's principal and, in a pool, to its process.
+  while the source is mid-turn, takes options of its own (such as a mode), keeps to the source's principal and, in a pool, to its process.
   Goose answers `session/fork` without advertising it, so an adapter can now vouch for such an
   operation through `AcpHarnessRuntime.unadvertisedOperations()`.
 
