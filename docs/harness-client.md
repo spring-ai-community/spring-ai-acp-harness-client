@@ -136,8 +136,8 @@ sessions.close("review-123");                   // always succeeds, told or not
 |  | `list` | `load` | `resume` | `delete` | `close` |
 | --- | --- | --- | --- | --- | --- |
 | goose 1.64.0 | yes | yes | no | yes | yes |
-| codex-acp 2.16.1 | yes | yes | yes | yes | yes |
-| opencode 2.6.4 | yes | yes | yes | yes | yes |
+| codex-acp 2.18.0 | yes | yes | yes | yes | yes |
+| opencode 2.6.7 | yes | yes | yes | yes | yes |
 
 An operation the agent does not advertise throws `UnsupportedAcpHarnessOperationException` naming the ACP method, rather than failing on the wire.
 
