@@ -583,6 +583,50 @@ class AcpHarnessClientWireTests {
 	}
 
 	@Test
+	void aForkAnswersWhileItsSourceIsMidTurnAndItsRouteEndsWithIt() throws Exception {
+		AcpHarnessRuntime vouching = new ScriptedRuntime() {
+			@Override
+			public java.util.Set<org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation> unadvertisedOperations() {
+				return java.util.Set.of(org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation.FORK);
+			}
+		};
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.sessionOperations("fork", "delete", "close")
+			.unadvertisedOperations("fork")
+			.reply("ok")
+			.promptDelay(Duration.ofMillis(500))
+			.build();
+				AcpHarnessClient client = AcpHarnessClientFactory.connect(vouching,
+						withProtectedServer(tokensPerUser(new java.util.concurrent.CopyOnWriteArrayList<>()), null)
+							.build(),
+						agent.transport())) {
+			var operations = client.sessions();
+			assertThat(java.util.Arrays
+				.stream(org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation.values())
+				.filter(operations::supports)
+				.map(Enum::name)).containsExactlyInAnyOrder("FORK", "DELETE", "CLOSE");
+			String source = client.openSession("review").sessionId();
+			var working = client.prompt().session("review").user("carry on").stream().events().collectList().toFuture();
+
+			var fork = client.sessions().fork("review", "question");
+			assertThat(client.prompt().session("question").user("why?").call().content()).isEqualTo("ok");
+			assertThat(working.get(10, java.util.concurrent.TimeUnit.SECONDS)).isNotEmpty();
+
+			assertThat(agent.forked()).containsExactly(source);
+			String route = String.valueOf(agent.attachedMcpServers().get(0).get(0).get("url"));
+			assertThat(statusOf(route)).isNotEqualTo(404);
+			assertThat(route).isNotEqualTo(declaredUrl(agent.newSessions().get(0)));
+
+			client.sessions().delete(fork.sessionId());
+
+			assertThat(statusOf(route)).isEqualTo(404);
+			assertThat(statusOf(declaredUrl(agent.newSessions().get(0)))).isNotEqualTo(404);
+			assertThat(agent.storedSessions()).doesNotContain(fork.sessionId());
+			assertThat(agent.methods()).doesNotContain("session/close");
+		}
+	}
+
+	@Test
 	void anAdaptersMcpWorkaroundPutsEveryHttpServerBehindTheProxyEvenWithoutCredentials() throws Exception {
 		AcpHarnessRuntime withWorkaround = new ScriptedRuntime() {
 			@Override

@@ -216,11 +216,11 @@ spring:
 Every optional session method is gated on a capability, and the three runtimes disagree — which is
 why `sessions().supports(...)` is part of the API rather than a convenience:
 
-| | `list` | `load` | `resume` | `delete` | `close` |
-| --- | --- | --- | --- | --- | --- |
-| goose 1.64.0 | yes | yes | **no** | yes | yes |
-| codex-acp 2.18.0 | yes | yes | yes | yes | yes |
-| opencode 2.6.7 | yes | yes | yes | yes | yes |
+| | `list` | `load` | `resume` | `delete` | `close` | `fork` |
+| --- | --- | --- | --- | --- | --- | --- |
+| goose 1.64.0 | yes | yes | **no** | yes | yes | yes |
+| codex-acp 2.18.0 | yes | yes | yes | yes | yes | yes |
+| opencode 2.6.7 | yes | yes | yes | yes | yes | yes |
 
 ```java
 if (acpHarnessClient.sessions().supports(Operation.LOAD)) {

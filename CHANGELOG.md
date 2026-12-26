@@ -14,9 +14,16 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 - An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
   `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
   It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
+- `AcpHarnessSessions.fork(source, name)`: copies an open session into a new one with ACP's
+  `session/fork`, for a question on the side that the conversation itself never sees. It works
+  while the source is mid-turn, keeps to the source's principal and, in a pool, to its process.
+  Goose answers `session/fork` without advertising it, so an adapter can now vouch for such an
+  operation through `AcpHarnessRuntime.unadvertisedOperations()`.
 
 ### Changed
 
+- In a pool, `sessions().delete(id)` goes to the process that has the session open, and frees its
+  name at once. It used to go to any process, which left the live session where it was.
 - A launch command the JVM cannot run is refused before the agent is started, with a message that
   names `spring.ai.acp.harness.runtimes.<id>.command` and the usual cause: an IDE launched from
   the desktop does not read shell startup files, so `npx` is found in a terminal and not there.

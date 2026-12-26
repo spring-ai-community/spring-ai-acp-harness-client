@@ -440,6 +440,84 @@ class AcpHarnessClientPoolTests {
 		}
 	}
 
+	@Test
+	@DisplayName("a fork opens on the process its source is in, even when another is idle")
+	void forksOnTheSourcesProcess() {
+		try (AcpHarnessClientPool pool = pool(settings(2, 32))) {
+			pool.openSession("a");
+			pool.openSession("b");
+			pool.openSession("c");
+			pool.sessions().close("b");
+
+			AcpHarnessSession fork = pool.sessions().fork("a", "question");
+			pool.prompt().session("question").user("why?").call();
+
+			assertThat(fork.sessionId()).isEqualTo("fork-1-question");
+			assertThat(created.get(0).lastSessionName).isEqualTo("question");
+			assertThat(created.get(0).prompts).isEqualTo(1);
+		}
+	}
+
+	@Test
+	@DisplayName("deleting an open session goes to its process and frees its name")
+	void deletesOnTheOwningProcess() {
+		try (AcpHarnessClientPool pool = pool(settings(2, 32))) {
+			pool.openSession("a");
+			pool.openSession("b");
+			AcpHarnessSession fork = pool.sessions().fork("b", "question");
+
+			pool.sessions().delete(fork.sessionId());
+
+			assertThat(created.get(0).deleted).isEmpty();
+			assertThat(created.get(1).deleted).containsExactly(fork.sessionId());
+			assertThat(pool.session("question")).isNull();
+			assertThat(pool.sessions().fork("a", "question").sessionId()).isEqualTo("fork-1-question");
+		}
+	}
+
+	@Test
+	@DisplayName("a fork is refused when its source's process is full, whatever room the others have")
+	void refusesToForkOnAFullProcess() {
+		try (AcpHarnessClientPool pool = pool(settings(2, 1))) {
+			pool.openSession("a");
+
+			assertThatThrownBy(() -> pool.sessions().fork("a", "question"))
+				.isInstanceOf(AcpHarnessCapacityException.class)
+				.hasMessageContaining("max-sessions-per-process");
+		}
+	}
+
+	@Test
+	@DisplayName("a fork needs an open source and a free name, and a failed one leaves the name free")
+	void forkLeavesNoNameBehind() {
+		try (AcpHarnessClientPool pool = pool(settings(2, 32))) {
+			pool.openSession("a");
+			pool.openSession("b");
+
+			assertThatThrownBy(() -> pool.sessions().fork("missing", "question"))
+				.isInstanceOf(IllegalStateException.class);
+			assertThatThrownBy(() -> pool.sessions().fork("a", "b")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("already open");
+
+			created.get(0).forksFail = true;
+			assertThatThrownBy(() -> pool.sessions().fork("a", "question")).hasMessage("the agent refused");
+			assertThat(pool.sessions().fork("b", "question").sessionId()).isEqualTo("fork-2-question");
+		}
+	}
+
+	@Test
+	@DisplayName("under process scope, a deleted fork no longer keeps its process from another principal")
+	void processScopedForkIsReleasedByItsDelete() {
+		try (AcpHarnessClientPool pool = processScoped(settings(1, 32))) {
+			pool.openSession("a", ALICE);
+			AcpHarnessSession fork = pool.sessions().fork("a", "question", ALICE);
+			pool.sessions().delete(fork.sessionId());
+			pool.sessions().close("a");
+
+			assertThat(pool.openSession("b", BOB)).isNotNull();
+		}
+	}
+
 	/** An {@link AcpHarnessClient} that records what was asked of it and nothing else. */
 	private static final class FakeClient implements AcpHarnessClient {
 
@@ -454,6 +532,10 @@ class AcpHarnessClientPoolTests {
 		private String lastSessionName;
 
 		private boolean closed;
+
+		private boolean forksFail;
+
+		private final List<String> deleted = new ArrayList<>();
 
 		private FakeClient(int index) {
 			this.index = index;
@@ -601,7 +683,20 @@ class AcpHarnessClientPoolTests {
 			}
 
 			@Override
+			public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
+				if (forksFail) {
+					throw new IllegalStateException("the agent refused");
+				}
+				return registry.adopt(name, "fork-" + index + "-" + name, principal, null);
+			}
+
+			@Override
 			public void delete(String sessionId) {
+				deleted.add(sessionId);
+				registry.all()
+					.stream()
+					.filter(session -> session.sessionId().equals(sessionId))
+					.forEach(session -> registry.remove(session.name()));
 			}
 
 			@Override

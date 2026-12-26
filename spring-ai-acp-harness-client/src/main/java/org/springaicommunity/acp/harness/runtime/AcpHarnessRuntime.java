@@ -3,8 +3,10 @@ package org.springaicommunity.acp.harness.runtime;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.mcp.McpRequestFilter;
 
@@ -213,6 +215,20 @@ public interface AcpHarnessRuntime {
 	 */
 	default McpScope mcpScope() {
 		return McpScope.SESSION;
+	}
+
+	/**
+	 * Optional session operations this agent answers although its {@code initialize}
+	 * response does not advertise them.
+	 *
+	 * <p>
+	 * ACP signals each optional method with a capability, and the core refuses one the
+	 * agent did not advertise. An agent that implements a method and forgets to say so
+	 * would have it refused here for no reason, so the adapter, which knows its agent,
+	 * says it instead. Name an operation only if it was seen to work.
+	 */
+	default Set<AcpHarnessSessions.Operation> unadvertisedOperations() {
+		return Set.of();
 	}
 
 	/**

@@ -525,6 +525,52 @@ public abstract class AcpHarnessRuntimeContract {
 	}
 
 	/**
+	 * A fork knows what its source knew, and the source never hears what the fork was
+	 * asked.
+	 *
+	 * <p>
+	 * Skipped where the agent has no {@code session/fork}. Deleting the fork without
+	 * closing it, and then forking again, is part of the assertion: goose issues a
+	 * deleted session's id a second time, and refuses it if it was closed first.
+	 */
+	@Test
+	@DisplayName("a fork continues the conversation without its source noticing, and can be deleted")
+	void forkingCopiesTheConversation() {
+		AcpHarnessClient agent = client();
+		AcpHarnessSessions sessions = agent.sessions();
+		org.junit.jupiter.api.Assumptions.assumeTrue(sessions.supports(AcpHarnessSessions.Operation.FORK),
+				"this agent does not implement session/fork");
+		agent.prompt()
+			.session("contract-fork")
+			.user("Remember the number 8675309. Reply with just OK. Do not use tools.")
+			.call();
+
+		for (int round = 1; round <= 2; round++) {
+			AcpHarnessSession fork = sessions.fork("contract-fork", "contract-fork-copy");
+			String recalled = agent.prompt()
+				.session("contract-fork-copy")
+				.user("What number did I ask you to remember? Reply with digits only, then the word PELICAN.")
+				.call()
+				.content();
+			assertThat(recalled).contains("8675309");
+			if (sessions.supports(AcpHarnessSessions.Operation.DELETE)) {
+				sessions.delete(fork.sessionId());
+			}
+			else {
+				sessions.close("contract-fork-copy");
+			}
+			assertThat(agent.session("contract-fork-copy")).isNull();
+		}
+
+		String unaware = agent.prompt()
+			.session("contract-fork")
+			.user("Has the name of a bird come up in this conversation? Reply with just YES or NO.")
+			.call()
+			.content();
+		assertThat(unaware).containsIgnoringCase("no").doesNotContainIgnoringCase("yes");
+	}
+
+	/**
 	 * An MCP server the agent cannot reach is either reported, or admitted to be
 	 * unreportable.
 	 *
