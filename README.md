@@ -69,7 +69,7 @@ choices until it is.
 ## Status
 
 **All four milestones are done.** One unchanged application runs against goose 1.64.0, codex-acp
-2.16.1 and opencode 2.6.4 with `spring.ai.acp.harness.runtime` as the only difference — the completion test,
+2.18.0 and opencode 2.6.7 with `spring.ai.acp.harness.runtime` as the only difference — the completion test,
 and the reason the abstraction is worth having. Since M4 it also runs against Gemini CLI, which this
 library has never had a line of code about: no adapter, just a catalogue entry.
 
@@ -219,8 +219,8 @@ why `sessions().supports(...)` is part of the API rather than a convenience:
 | | `list` | `load` | `resume` | `delete` | `close` |
 | --- | --- | --- | --- | --- | --- |
 | goose 1.64.0 | yes | yes | **no** | yes | yes |
-| codex-acp 2.16.1 | yes | yes | yes | yes | yes |
-| opencode 2.6.4 | yes | yes | yes | yes | yes |
+| codex-acp 2.18.0 | yes | yes | yes | yes | yes |
+| opencode 2.6.7 | yes | yes | yes | yes | yes |
 
 ```java
 if (acpHarnessClient.sessions().supports(Operation.LOAD)) {
