@@ -2452,9 +2452,16 @@
 <li>An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
   <code>spring.ai.acp.harness.runtime: my-agent</code> with <code>runtimes.my-agent.command</code> (and <code>args</code>, <code>env</code>).
   It is treated like a registry agent, through <code>CommandAcpHarnessRuntime</code>. (#52)</li>
+<li><code>AcpHarnessSessions.fork(source, name)</code>: copies an open session into a new one with ACP's
+  <code>session/fork</code>, for a question on the side that the conversation itself never sees. It works
+  while the source is mid-turn, takes options of its own (such as a mode), keeps to the source's principal and, in a pool, to its process.
+  Goose answers <code>session/fork</code> without advertising it, so an adapter can now vouch for such an
+  operation through <code>AcpHarnessRuntime.unadvertisedOperations()</code>.</li>
 </ul>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>In a pool, <code>sessions().delete(id)</code> goes to the process that has the session open, and frees its
+  name at once. It used to go to any process, which left the live session where it was.</li>
 <li>A launch command the JVM cannot run is refused before the agent is started, with a message that
   names <code>spring.ai.acp.harness.runtimes.&lt;id&gt;.command</code> and the usual cause: an IDE launched from
   the desktop does not read shell startup files, so <code>npx</code> is found in a terminal and not there.
