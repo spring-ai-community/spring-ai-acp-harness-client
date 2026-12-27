@@ -26,6 +26,7 @@ import org.springaicommunity.acp.harness.runtime.Executables;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
 import org.springaicommunity.acp.harness.skill.SkillInstaller;
 import org.springaicommunity.acp.harness.transport.SupervisedWebSocketTransport;
+import org.springaicommunity.acp.harness.transport.UnadvertisedOperationsTransport;
 import org.springaicommunity.acp.harness.workspace.WorkspaceFileSystem;
 import org.springaicommunity.acp.harness.workspace.WorkspaceTerminals;
 import org.springaicommunity.acp.harness.turn.SessionUpdateRouter;
@@ -300,7 +301,7 @@ public final class AcpHarnessClientFactory {
 
 		// requestTimeout does not bound session/prompt: a turn enforces its own timeout,
 		// which may be longer or shorter than this one.
-		AcpClient.AsyncSpec spec = AcpClient.async(launched.transport())
+		AcpClient.AsyncSpec spec = AcpClient.async(completed(launched.transport(), runtime))
 			.requestTimeout(settings.timeout())
 			.clientCapabilities(capabilities(settings))
 			.clientInfo(new AcpSchema.Implementation(CLIENT_NAME, version()))
@@ -351,6 +352,11 @@ public final class AcpHarnessClientFactory {
 		client.watch(launched.watcher());
 		client.permissions(permissions);
 		return client;
+	}
+
+	private static AcpClientTransport completed(AcpClientTransport transport, AcpHarnessRuntime runtime) {
+		return runtime.unadvertisedOperations().isEmpty() ? transport
+				: new UnadvertisedOperationsTransport(transport, runtime.unadvertisedOperations());
 	}
 
 	/**

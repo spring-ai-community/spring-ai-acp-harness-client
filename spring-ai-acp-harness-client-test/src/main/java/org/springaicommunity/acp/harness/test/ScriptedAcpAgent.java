@@ -88,6 +88,8 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 	private final List<String> loaded = new CopyOnWriteArrayList<>();
 
+	private final List<String> forked = new CopyOnWriteArrayList<>();
+
 	private final List<List<Map<String, Object>>> attachedMcpServers = new CopyOnWriteArrayList<>();
 
 	/** Each in-flight prompt's cancellation, by session: completed by session/cancel. */
@@ -201,10 +203,15 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		return List.copyOf(loaded);
 	}
 
+	/** Session ids a client asked to fork, in order. */
+	public List<String> forked() {
+		return List.copyOf(forked);
+	}
+
 	/**
-	 * The {@code mcpServers} each {@code session/load} or {@code session/resume} carried,
-	 * raw, in the order they arrived — the re-declaration that has to be routed like a
-	 * new session's.
+	 * The {@code mcpServers} each {@code session/load}, {@code session/resume} or
+	 * {@code session/fork} carried, raw, in the order they arrived — the re-declaration
+	 * that has to be routed like a new session's.
 	 */
 	public List<List<Map<String, Object>>> attachedMcpServers() {
 		return List.copyOf(attachedMcpServers);
@@ -274,6 +281,7 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 			case "session/load" -> Mono.just(loadSession(request));
 			case "session/resume" -> Mono.just(loadSession(request));
 			case "session/delete" -> Mono.just(deleteSession(request));
+			case "session/fork" -> Mono.just(forkSession(request));
 			default -> throw new Rejected(-32601, PROTOCOL_ERROR_UNKNOWN_METHOD + ": " + request.method());
 		};
 	}
@@ -292,6 +300,7 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		// "no".
 		script.sessionOperations.stream()
 			.filter(operation -> !operation.equals("load"))
+			.filter(operation -> !script.unadvertisedOperations.contains(operation))
 			.forEach(operation -> sessionCapabilities.put(operation, Map.of()));
 		if (!sessionCapabilities.isEmpty()) {
 			capabilities.put("sessionCapabilities", sessionCapabilities);
@@ -374,11 +383,7 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 			throw new Rejected(-32602, "No such session: " + sessionId);
 		}
 		loaded.add(sessionId);
-		Object servers = asMap(request.params()).get("mcpServers");
-		@SuppressWarnings("unchecked")
-		List<Map<String, Object>> declared = servers instanceof List<?> list ? (List<Map<String, Object>>) list
-				: List.of();
-		attachedMcpServers.add(List.copyOf(declared));
+		attachedMcpServers.add(declaredServers(asMap(request.params())));
 		Map<String, Object> result = new LinkedHashMap<>();
 		if (!selects.isEmpty()) {
 			result.put("configOptions", selects.values().stream().map(Select::toWire).toList());
@@ -390,6 +395,28 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		requireOperation("delete");
 		storedSessions.remove(String.valueOf(asMap(request.params()).get("sessionId")));
 		return Map.of();
+	}
+
+	/** Issues a new id, whatever the source is doing, as goose and OpenCode do. */
+	private Map<String, Object> forkSession(AcpSchema.JSONRPCRequest request) {
+		requireOperation("fork");
+		Map<String, Object> params = asMap(request.params());
+		forked.add(String.valueOf(params.get("sessionId")));
+		attachedMcpServers.add(declaredServers(params));
+		String sessionId = "session-" + sessionIds.incrementAndGet();
+		storedSessions.add(sessionId);
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("sessionId", sessionId);
+		if (!selects.isEmpty()) {
+			result.put("configOptions", selects.values().stream().map(Select::toWire).toList());
+		}
+		return result;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Map<String, Object>> declaredServers(Map<String, Object> params) {
+		return params.get("mcpServers") instanceof List<?> list ? List.copyOf((List<Map<String, Object>>) list)
+				: List.of();
 	}
 
 	private void requireOperation(String operation) {
@@ -662,6 +689,8 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		private final List<String> sessionOperations = new ArrayList<>();
 
+		private final List<String> unadvertisedOperations = new ArrayList<>();
+
 		private final List<String> storedSessions = new ArrayList<>();
 
 		private final List<String> authMethods = new ArrayList<>();
@@ -737,7 +766,7 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		/**
 		 * Which optional session methods this agent implements: {@code list},
-		 * {@code load}, {@code resume}, {@code delete}, {@code close}.
+		 * {@code load}, {@code resume}, {@code delete}, {@code close}, {@code fork}.
 		 *
 		 * <p>
 		 * Named individually because that is how ACP works — each is its own capability
@@ -748,6 +777,16 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		public Builder sessionOperations(String... operations) {
 			sessionOperations.clear();
 			sessionOperations.addAll(List.of(operations));
+			return this;
+		}
+
+		/**
+		 * Which of the {@link #sessionOperations} this agent leaves out of its
+		 * capabilities, as goose 1.64 does {@code fork}.
+		 */
+		public Builder unadvertisedOperations(String... operations) {
+			unadvertisedOperations.clear();
+			unadvertisedOperations.addAll(List.of(operations));
 			return this;
 		}
 

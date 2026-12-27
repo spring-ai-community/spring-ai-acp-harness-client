@@ -12,10 +12,12 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
@@ -394,6 +396,15 @@ public class GooseRuntime implements AcpHarnessRuntime {
 			case PROVIDER -> List.of("provider");
 			case MODE -> List.of("mode");
 		};
+	}
+
+	/**
+	 * Goose answers {@code session/fork}, during a turn as well as between them, and does
+	 * not list it among its capabilities. Measured against 1.64.0.
+	 */
+	@Override
+	public Set<AcpHarnessSessions.Operation> unadvertisedOperations() {
+		return Set.of(AcpHarnessSessions.Operation.FORK);
 	}
 
 	/**

@@ -764,8 +764,63 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 		}
 
 		@Override
+		public AcpHarnessSession fork(String source, String name) {
+			return fork(source, name, currentPrincipal());
+		}
+
+		/**
+		 * On the connection that has the source open, however busy the others are: the
+		 * conversation to copy is in that process, up to the turn it may be running.
+		 */
+		@Override
+		public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+				AcpHarnessOptions options) {
+			requireOpen();
+			AcpHarnessClient client;
+			synchronized (placement) {
+				Slot slot = assignment.get(source);
+				client = slot == null ? null : slot.connected();
+				if (slot == null || client == null || !client.isAlive() || client.session(source) == null) {
+					throw new IllegalStateException("Session '" + source + "' is not open, so it cannot be forked");
+				}
+				if (slot.load() >= pool.maxSessionsPerProcess()) {
+					throw new AcpHarnessCapacityException("The process holding session '" + source
+							+ "' has its maximum of " + pool.maxSessionsPerProcess()
+							+ " sessions, and a fork must share it; close some, or raise "
+							+ "spring.ai.acp.harness.pool.max-sessions-per-process");
+				}
+				if (assignment.putIfAbsent(name, slot) != null) {
+					throw new IllegalStateException(
+							"Session '" + name + "' is already open; choose another name for the fork");
+				}
+			}
+			try {
+				return client.sessions().fork(source, name, principal, options);
+			}
+			catch (RuntimeException ex) {
+				assignment.remove(name);
+				throw ex;
+			}
+		}
+
+		/**
+		 * On the connection that has the session open, if one does: an agent told by
+		 * another process would drop the stored copy and keep the live one.
+		 */
+		@Override
 		public void delete(String sessionId) {
-			any().sessions().delete(sessionId);
+			AcpHarnessSession held = open().stream()
+				.filter(session -> session.sessionId().equals(sessionId))
+				.findFirst()
+				.orElse(null);
+			Slot slot = held == null ? null : assignment.get(held.name());
+			AcpHarnessClient client = slot == null ? null : slot.connected();
+			if (held == null || client == null) {
+				any().sessions().delete(sessionId);
+				return;
+			}
+			client.sessions().delete(sessionId);
+			assignment.remove(held.name(), slot);
 		}
 
 		@Override

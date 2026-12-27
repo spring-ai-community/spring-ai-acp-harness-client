@@ -137,8 +137,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 		this.mcpAccess = new McpAccess(settings.mcp().credentials(), settings.timeout(),
 				runtime.mcpRequestFilters(settings), runtime.mcpScope());
 		this.sessionOperations = new DefaultAcpHarnessSessions(acp, runtime.id(), settings,
-				initialized == null ? null : initialized.agentCapabilities(), sessions,
-				session -> configure(session, settings), mcpAccess);
+				initialized == null ? null : initialized.agentCapabilities(), sessions, this::configure, mcpAccess);
 		this.alive = alive;
 		this.onClose = onClose == null ? () -> {
 		} : onClose;

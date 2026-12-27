@@ -133,13 +133,38 @@ if (sessions.supports(AcpHarnessSessions.Operation.LOAD)) {
 sessions.close("review-123");                   // always succeeds, told or not
 ```
 
-|  | `list` | `load` | `resume` | `delete` | `close` |
-| --- | --- | --- | --- | --- | --- |
-| goose 1.64.0 | yes | yes | no | yes | yes |
-| codex-acp 2.18.0 | yes | yes | yes | yes | yes |
-| opencode 2.6.7 | yes | yes | yes | yes | yes |
+|  | `list` | `load` | `resume` | `delete` | `close` | `fork` |
+| --- | --- | --- | --- | --- | --- | --- |
+| goose 1.64.0 | yes | yes | no | yes | yes | yes |
+| codex-acp 2.18.0 | yes | yes | yes | yes | yes | yes |
+| opencode 2.6.7 | yes | yes | yes | yes | yes | yes |
 
 An operation the agent does not advertise throws `UnsupportedAcpHarnessOperationException` naming the ACP method, rather than failing on the wire.
+
+### Asking on the side
+
+`fork` copies an open session into a new one, so you can ask about a conversation without adding to it. The source may be in the middle of a turn: it carries on, and never sees what the fork was asked.
+
+```java
+AcpHarnessOptions askFirst = AcpHarnessOptions.builder().mode("approve").build();   // goose's name for it
+AcpHarnessSession fork = sessions.fork("review-123", "question-1", null, askFirst);
+try {
+    String answer = acpHarnessClient.prompt()
+        .session(fork.name())
+        .options(askFirst)
+        .user("Which rule did that change break?")
+        .call()
+        .content();
+}
+finally {
+    sessions.delete(fork.sessionId());                   // not close: see below
+}
+```
+
+- **A fork is not read-only.** It works in the same workspace with the same tools. Give it a mode, and a [permission policy](configuration/permissions.md) that refuses what it must not do; a policy can tell the fork's requests by `request.sessionId()`. With `on-unsupported: warn`, check that the mode was applied before you prompt: `fork.configuration().applied(PortableOption.MODE)`.
+- **Delete a fork, and do not close it first.** Closing leaves the copy stored on the agent. Goose also gives a deleted session's id to the next fork, and answers *Session not found* for an id that was closed before it was deleted.
+- **With a pool**, a fork opens on the process its source is in, and counts against that process's `max-sessions-per-process`.
+- Goose does not advertise `session/fork`. Its adapter says it is there, so `supports(Operation.FORK)` answers `true`.
 
 ## Other methods
 

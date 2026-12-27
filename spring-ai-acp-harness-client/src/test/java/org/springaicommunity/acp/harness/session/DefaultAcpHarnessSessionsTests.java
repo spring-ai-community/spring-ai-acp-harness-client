@@ -1,6 +1,8 @@
 package org.springaicommunity.acp.harness.session;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -167,6 +169,107 @@ class DefaultAcpHarnessSessionsTests {
 		sessions(capabilities(false, all())).close("review");
 
 		verify(acp).closeSession(any());
+	}
+
+	private DefaultAcpHarnessSessions forking(java.util.function.Consumer<AcpHarnessSession> configure) {
+		return new DefaultAcpHarnessSessions(acp, "fake", AcpHarnessSettings.builder("fake", workspace).build(),
+				capabilities(false,
+						new AcpSchema.SessionCapabilities(null, Boolean.TRUE, null, Boolean.TRUE, null, Boolean.TRUE)),
+				registry, configure);
+	}
+
+	private void forksAs(String sessionId) {
+		when(acp.forkSession(any())).thenReturn(Mono.just(new AcpSchema.ForkSessionResponse(sessionId, null)));
+	}
+
+	@Test
+	@DisplayName("an agent without session/fork is not asked")
+	void refusesToForkWithoutSupport() {
+		registry.adopt("review", "sid-7");
+		AcpHarnessSessions plain = sessions(capabilities(true, all()));
+
+		assertThat(plain.supports(Operation.FORK)).isFalse();
+		assertThatThrownBy(() -> plain.fork("review", "question"))
+			.isInstanceOf(UnsupportedAcpHarnessOperationException.class)
+			.hasMessageContaining("session/fork");
+		verify(acp, never()).forkSession(any());
+	}
+
+	@Test
+	@DisplayName("a fork is a session of its own, with the id the agent issued")
+	void forkBindsANewSession() {
+		registry.adopt("review", "sid-7");
+		forksAs("sid-8");
+		List<String> configured = new ArrayList<>();
+
+		AcpHarnessSession fork = forking(session -> configured.add(session.name())).fork("review", "question");
+
+		assertThat(fork.sessionId()).isEqualTo("sid-8");
+		assertThat(registry.find("question")).isSameAs(fork);
+		assertThat(registry.find("review")).isNotNull();
+		assertThat(configured).containsExactly("question");
+	}
+
+	@Test
+	@DisplayName("a session can be forked while a turn is running in it")
+	void forksABusySession() throws Exception {
+		assertThat(registry.adopt("review", "sid-7").tryBeginTurn(Duration.ZERO)).isTrue();
+		forksAs("sid-8");
+
+		AcpHarnessSession fork = forking(session -> {
+		}).fork("review", "question");
+
+		assertThat(fork.tryBeginTurn(Duration.ZERO)).isTrue();
+	}
+
+	@Test
+	@DisplayName("someone else's session cannot be forked, and a fork belongs to its source's principal")
+	void forkKeepsToThePrincipal() {
+		SessionPrincipal alice = SessionPrincipal.of("alice");
+		registry.adopt("review", "sid-7", alice, null);
+		forksAs("sid-8");
+		AcpHarnessSessions sessions = forking(session -> {
+		});
+
+		assertThatThrownBy(() -> sessions.fork("review", "question", SessionPrincipal.of("bob")))
+			.isInstanceOf(SessionOwnershipException.class);
+		assertThatThrownBy(() -> sessions.fork("review", "question")).isInstanceOf(SessionOwnershipException.class);
+		verify(acp, never()).forkSession(any());
+
+		assertThat(sessions.fork("review", "question", alice).principal()).isEqualTo(alice);
+	}
+
+	@Test
+	@DisplayName("a source that is not open, or a name that is, costs no fork")
+	void forkChecksBothNamesFirst() {
+		registry.adopt("review", "sid-7");
+		registry.adopt("question", "sid-9");
+		AcpHarnessSessions sessions = forking(session -> {
+		});
+
+		assertThatThrownBy(() -> sessions.fork("missing", "other")).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("missing");
+		assertThatThrownBy(() -> sessions.fork("review", "question")).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("already open");
+		verify(acp, never()).forkSession(any());
+	}
+
+	@Test
+	@DisplayName("a fork that cannot be configured is deleted, never closed")
+	void failedForkIsDeleted() {
+		registry.adopt("review", "sid-7");
+		forksAs("sid-8");
+		when(acp.deleteSession(any())).thenReturn(Mono.just(new AcpSchema.DeleteSessionResponse()));
+		AcpHarnessSessions sessions = forking(session -> {
+			throw new IllegalStateException("no such model");
+		});
+
+		assertThatThrownBy(() -> sessions.fork("review", "question")).hasMessage("no such model");
+
+		assertThat(registry.find("question")).isNull();
+		assertThat(registry.find("review")).isNotNull();
+		verify(acp).deleteSession(new AcpSchema.DeleteSessionRequest("sid-8"));
+		verify(acp, never()).closeSession(any());
 	}
 
 	private AcpSchema.SessionInfo info(String id) {

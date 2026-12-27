@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
@@ -245,6 +246,11 @@ class GooseRuntimeTests {
 
 		assertThat(spec.process().args()).contains("--with-builtin", "developer");
 		assertThat(spec.process().env()).containsEntry("GOOSE_DISABLE_KEYRING", "1");
+	}
+
+	@Test
+	void vouchesForTheForkGooseDoesNotAdvertise() {
+		assertThat(runtime.unadvertisedOperations()).containsExactly(AcpHarnessSessions.Operation.FORK);
 	}
 
 }

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 
 /**
  * The conversations an agent has, as opposed to the turns run in them.
@@ -11,12 +12,12 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Everything here is capability-gated, and that is the whole difficulty.
  * {@code session/new} and {@code session/prompt} are mandatory in ACP; listing, loading,
- * resuming and deleting are not, and the three runtimes this library ships adapters for
- * do not agree on which of them exist. So the portable contract is not "these five
- * operations work" but "these five operations are askable, and {@link #supports} answers
- * before you spend a round trip finding out". An operation the agent did not advertise
- * throws {@link UnsupportedAcpHarnessOperationException} rather than failing on the wire
- * with an error code the caller would have to interpret.
+ * resuming, forking and deleting are not, and the three runtimes this library ships
+ * adapters for do not agree on which of them exist. So the portable contract is not
+ * "these operations work" but "these operations are askable, and {@link #supports}
+ * answers before you spend a round trip finding out". An operation the agent did not
+ * advertise throws {@link UnsupportedAcpHarnessOperationException} rather than failing on
+ * the wire with an error code the caller would have to interpret.
  *
  * <p>
  * The distinction between {@link #load} and {@link #resume} is the protocol's, not this
@@ -70,8 +71,59 @@ public interface AcpHarnessSessions {
 	}
 
 	/**
-	 * Permanently removes a stored session from the agent. It will not appear in
-	 * {@link #list}.
+	 * Copies the open session {@code source} into a new one, opened here as {@code name}.
+	 *
+	 * <p>
+	 * The fork starts with what the source had recorded when the agent copied it, and
+	 * from then on the two are separate conversations: a prompt to one is never seen by
+	 * the other. The source may be in the middle of a turn, which carries on undisturbed.
+	 * What a fork taken then knows of the unfinished turn is the agent's to decide.
+	 *
+	 * <p>
+	 * It shares the source's workspace, belongs to the same principal, and is configured
+	 * as a new session of this client's would be, <em>not</em> restricted in any way: a
+	 * fork that must only answer questions needs a mode or permission policy that says
+	 * so.
+	 *
+	 * <p>
+	 * A fork meant to be thrown away should be {@linkplain #delete deleted}, without
+	 * being {@linkplain #close closed} first. Closing it leaves the copy stored on the
+	 * agent.
+	 * @throws IllegalStateException if {@code source} is not open, or {@code name} is
+	 * @throws SessionOwnershipException if {@code source} belongs to someone else
+	 */
+	default AcpHarnessSession fork(String source, String name) {
+		throw new UnsupportedOperationException(getClass().getName() + " does not support forking sessions");
+	}
+
+	/** {@link #fork(String, String)} by a caller acting for {@code principal}. */
+	default AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal) {
+		return fork(source, name, principal, AcpHarnessOptions.none());
+	}
+
+	/**
+	 * Same, configured with {@code options} over this client's settings before it is
+	 * returned, so what the agent applied can be read from
+	 * {@link AcpHarnessSession#configuration()} <em>before</em> the fork's first prompt.
+	 * A fork that depends on a mode to restrict it should check there: with
+	 * {@code on-unsupported: warn}, a mode the agent refuses is only logged.
+	 *
+	 * <p>
+	 * Pass the same options with each prompt to the fork. One without them asks for the
+	 * client's own settings again.
+	 */
+	default AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
+			AcpHarnessOptions options) {
+		if (principal == null && options.equals(AcpHarnessOptions.none())) {
+			return fork(source, name);
+		}
+		throw new UnsupportedOperationException(
+				getClass().getName() + " does not support forking for a principal or with options");
+	}
+
+	/**
+	 * Permanently removes a session from the agent, and forgets it here if it was open.
+	 * It will not appear in {@link #list}.
 	 */
 	void delete(String sessionId);
 
@@ -92,19 +144,27 @@ public interface AcpHarnessSessions {
 	@Nullable
 	AcpHarnessSession find(String name);
 
-	/** Whether the agent advertised {@code operation}. */
+	/**
+	 * Whether the agent has {@code operation}: it advertised it, or its adapter knows it
+	 * is there unadvertised.
+	 */
 	boolean supports(Operation operation);
 
 	/** The optional session methods, and the ACP capability that gates each. */
 	enum Operation {
 
 		LIST("session/list"), LOAD("session/load"), RESUME("session/resume"), DELETE("session/delete"),
-		CLOSE("session/close");
+		CLOSE("session/close"), FORK("session/fork");
 
 		private final String method;
 
 		Operation(String method) {
 			this.method = method;
+		}
+
+		/** The method's name within its group, which is also the capability's. */
+		public String capability() {
+			return method.substring(method.indexOf('/') + 1);
 		}
 
 		/**
