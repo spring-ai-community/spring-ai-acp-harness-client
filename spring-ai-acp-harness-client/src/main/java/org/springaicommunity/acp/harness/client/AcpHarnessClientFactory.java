@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.EnvironmentSettings;
+import org.springaicommunity.acp.harness.permission.AnnouncedToolCalls;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
 import org.springaicommunity.acp.harness.permission.PermissionPolicy;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
@@ -294,6 +295,7 @@ public final class AcpHarnessClientFactory {
 			AcpHarnessObservations observations) {
 		SessionUpdateRouter router = new SessionUpdateRouter();
 		PendingPermissions permissions = new PendingPermissions();
+		AnnouncedToolCalls announced = new AnnouncedToolCalls();
 
 		WorkspaceFileSystem files = new WorkspaceFileSystem(settings.workspace(), settings.filesystem());
 		WorkspaceTerminals terminals = new WorkspaceTerminals(files.jail(), settings.terminal(),
@@ -308,11 +310,12 @@ public final class AcpHarnessClientFactory {
 			// An update kind newer than the SDK arrives as UnknownSessionUpdate, which
 			// the event mapper drops.
 			.sessionUpdateHandler(notification -> {
+				announced.observe(notification);
 				router.accept(notification);
 				return Mono.empty();
 			})
 			.requestPermissionHandler(
-					request -> handlePermission(runtime, settings.permissions(), permissions, request));
+					request -> handlePermission(runtime, settings.permissions(), permissions, announced, request));
 
 		if (settings.filesystem().read()) {
 			spec = spec.readTextFileHandler(files::read);
@@ -543,8 +546,9 @@ public final class AcpHarnessClientFactory {
 	 * policy declines to choose for.
 	 */
 	private static Mono<AcpSchema.RequestPermissionResponse> handlePermission(AcpHarnessRuntime runtime,
-			PermissionPolicy policy, PendingPermissions pending, AcpSchema.RequestPermissionRequest request) {
-		String toolName = request.toolCall() == null ? null : runtime.toolNameOf(request.toolCall());
+			PermissionPolicy policy, PendingPermissions pending, AnnouncedToolCalls announced,
+			AcpSchema.RequestPermissionRequest request) {
+		String toolName = runtime.toolNameOf(announced.complete(request));
 		// Tracked by session, so that a turn ending early answers it cancelled rather
 		// than leaving a person deciding a question nobody will act on.
 		return pending.decide(request.sessionId(), () -> policy.decide(request, toolName))

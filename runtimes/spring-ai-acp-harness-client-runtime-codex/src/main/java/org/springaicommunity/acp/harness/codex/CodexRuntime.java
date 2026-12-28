@@ -23,9 +23,6 @@ import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.Executables;
-import org.springaicommunity.acp.harness.runtime.ToolNames;
-
-import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 /**
  * Runs OpenAI's Codex behind the ACP adapter published as
@@ -380,12 +377,6 @@ public class CodexRuntime implements AcpHarnessRuntime {
 			case MODEL -> !endpointConfig(settings).isEmpty() && settings.findModel() != null;
 			case MODE -> false;
 		};
-	}
-
-	@Override
-	public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		// Codex titles are human prose ("Explored the repository"), so no title fallback.
-		return ToolNames.fromRawInput(toolCall);
 	}
 
 	/**

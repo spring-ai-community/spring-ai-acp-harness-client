@@ -124,6 +124,100 @@ class ConfigResolverTests {
 		assertThat(resolved.of(PortableOption.MODE).detail()).isEqualTo("session/set_config_option collaboration_mode");
 	}
 
+	// --- going back
+	// -------------------------------------------------------------------------
+
+	@Test
+	void anOptionNoLongerRequestedGoesBackToWhatTheAgentHad() {
+		advertise(select("model", "model", "a", "a", "b", "c"));
+		acceptsConfigOption();
+
+		resolve(new FakeRuntime(), settings(b -> b.model("b")));
+		resolve(new FakeRuntime(), settings(b -> b.model("c")));
+		SessionConfiguration resolved = resolve(new FakeRuntime(), settings());
+
+		assertThat(sentValues()).containsExactly("model=b", "model=c", "model=a");
+		assertThat(resolved.of(PortableOption.MODEL).mechanism()).isEqualTo(Mechanism.NOT_REQUESTED);
+		assertThat(session.originals()).isEmpty();
+	}
+
+	@Test
+	void theLegacyModeGoesBackToo() {
+		session.advertised(new AdvertisedSessionConfig(List.of(), new AcpSchema.SessionModeState("auto", List
+			.of(new AcpSchema.SessionMode("auto", "Auto", null), new AcpSchema.SessionMode("plan", "Plan", null)))));
+		when(client.setSessionMode(any())).thenReturn(Mono.just(new AcpSchema.SetSessionModeResponse()));
+
+		resolve(new FakeRuntime(), settings(b -> b.mode("plan")));
+		resolve(new FakeRuntime(), settings());
+
+		verify(client).setSessionMode(new AcpSchema.SetSessionModeRequest("sid-1", "auto"));
+	}
+
+	@Test
+	void askingForOneOfTwoModeSettingsPutsTheOtherBack() {
+		advertise(select("mode", "mode", "agent", "read-only", "agent"),
+				select("collaboration_mode", "collaboration_mode", "default", "default", "plan"));
+		acceptsConfigOption();
+		AcpHarnessRuntime codexLike = new FakeRuntime() {
+			@Override
+			public List<String> configIdsFor(PortableOption option) {
+				return option == PortableOption.MODE ? List.of("mode", "collaboration_mode")
+						: super.configIdsFor(option);
+			}
+		};
+
+		resolve(codexLike, settings(b -> b.mode("plan")));
+		resolve(codexLike, settings(b -> b.mode("read-only")));
+
+		assertThat(sentValues()).containsExactly("collaboration_mode=plan", "mode=read-only",
+				"collaboration_mode=default");
+	}
+
+	@Test
+	void anOptionSetBeforeALaterOneFailedIsStillUndone() {
+		advertise(select("model", "model", "a", "a", "b"), select("mode", "mode", "auto", "auto", "plan"));
+		acceptsConfigOption();
+
+		assertThatThrownBy(() -> resolve(new FakeRuntime(),
+				settings(b -> b.model("b").mode("made-up").onUnsupported(OnUnsupported.FAIL))))
+			.isInstanceOf(UnsupportedAcpHarnessOptionException.class);
+
+		assertThat(session.configuration().applied(PortableOption.MODEL)).isEqualTo("b");
+		assertThat(ConfigResolver.leavesBehind(session, settings())).isTrue();
+		resolve(new FakeRuntime(), settings());
+		assertThat(sentValues()).containsExactly("model=b", "model=a");
+	}
+
+	@Test
+	void aChangeTheAgentRefusedNeedsNoUndoing() {
+		advertise(select("model", "model", "a", "a", "b"));
+		when(client.setSessionConfigOption(any())).thenReturn(Mono.error(new IllegalStateException("no")));
+
+		resolve(new FakeRuntime(), settings(b -> b.model("b")));
+
+		assertThat(session.originals()).isEmpty();
+	}
+
+	@Test
+	void aSessionThatCannotGoBackSaysWhatItStillHas() {
+		advertise(select("model", "model", "a", "a", "b"));
+		acceptsConfigOption();
+		resolve(new FakeRuntime(), settings(b -> b.model("b")));
+		when(client.setSessionConfigOption(any())).thenReturn(Mono.error(new IllegalStateException("no")));
+
+		SessionConfiguration resolved = resolve(new FakeRuntime(), settings());
+
+		assertThat(resolved.applied(PortableOption.MODEL)).isEqualTo("b");
+		assertThatThrownBy(() -> resolve(new FakeRuntime(), settings(b -> b.onUnsupported(OnUnsupported.FAIL))))
+			.isInstanceOf(UnsupportedAcpHarnessOptionException.class);
+	}
+
+	private List<String> sentValues() {
+		var requests = org.mockito.ArgumentCaptor.forClass(AcpSchema.SetSessionConfigOptionRequest.class);
+		verify(client, org.mockito.Mockito.atLeast(0)).setSessionConfigOption(requests.capture());
+		return requests.getAllValues().stream().map(r -> r.configId() + "=" + r.value()).toList();
+	}
+
 	// --- the agent that lies
 	// ----------------------------------------------------------------
 

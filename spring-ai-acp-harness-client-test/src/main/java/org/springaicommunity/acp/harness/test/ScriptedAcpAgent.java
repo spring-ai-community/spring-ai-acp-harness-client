@@ -559,10 +559,17 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		String id = "permission-" + outboundIds.incrementAndGet();
 		Sinks.Empty<Void> answered = Sinks.empty();
 		outbound.put(id, answered);
-		Map<String, Object> params = Map.of("sessionId", sessionId, "toolCall",
-				Map.of("toolCallId", tool, "title", tool, "kind", "execute", "status", "pending", "rawInput",
-						Map.of("toolName", tool)),
-				"options", List.of(Map.of("optionId", "allow", "name", "Allow", "kind", "allow_once"),
+		if (script.announcedMeta != null) {
+			notify(sessionId, Map.of("sessionUpdate", "tool_call", "toolCallId", tool, "title", tool, "status",
+					"pending", "rawInput", script.permissionArguments, "_meta", script.announcedMeta));
+		}
+		Map<String, Object> toolCall = new LinkedHashMap<>(Map.of("toolCallId", tool, "title", tool, "kind", "execute",
+				"status", "pending", "rawInput", script.permissionArguments));
+		if (script.announcedMeta == null) {
+			toolCall.put("name", tool);
+		}
+		Map<String, Object> params = Map.of("sessionId", sessionId, "toolCall", toolCall, "options",
+				List.of(Map.of("optionId", "allow", "name", "Allow", "kind", "allow_once"),
 						Map.of("optionId", "reject", "name", "Reject", "kind", "reject_once")));
 		return agent.sendMessage(new AcpSchema.JSONRPCRequest("2.0", id, "session/request_permission", params))
 			.then(answered.asMono());
@@ -729,6 +736,10 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 
 		private @Nullable String permissionFor;
 
+		private Map<String, Object> permissionArguments = Map.of();
+
+		private @Nullable Map<String, Object> announcedMeta;
+
 		/** A {@code select} config option with an explicit set of legal values. */
 		public Builder select(String id, String category, String current, String... values) {
 			selects.put(id, new Select(id, category, current, List.of(values)));
@@ -885,7 +896,24 @@ public final class ScriptedAcpAgent implements AutoCloseable {
 		 * answered — or once the prompt is cancelled, with {@link #windsDownAfterCancel}.
 		 */
 		public Builder asksPermission(String tool) {
+			return asksPermission(tool, Map.of());
+		}
+
+		/**
+		 * Same, as goose does it: a {@code tool_call} with {@code meta} first, then a
+		 * request for the same call that has neither a {@code name} nor the
+		 * {@code _meta}.
+		 */
+		public Builder announcesThenAsksPermission(String tool, Map<String, Object> meta) {
 			permissionFor = tool;
+			announcedMeta = Map.copyOf(meta);
+			return this;
+		}
+
+		/** Same, for a call with {@code arguments}, sent as {@code rawInput}. */
+		public Builder asksPermission(String tool, Map<String, Object> arguments) {
+			permissionFor = tool;
+			permissionArguments = Map.copyOf(arguments);
 			return this;
 		}
 

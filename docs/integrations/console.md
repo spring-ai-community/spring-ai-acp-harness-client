@@ -81,7 +81,7 @@ spring:
 ```
 
 ```text
-  ? The agent wants to: Run `./send-report.sh`  (execute · developer__shell)
+  ? The agent wants to: Run `./send-report.sh`  (execute · shell)
     1) Allow once
     2) Always allow
     3) Reject

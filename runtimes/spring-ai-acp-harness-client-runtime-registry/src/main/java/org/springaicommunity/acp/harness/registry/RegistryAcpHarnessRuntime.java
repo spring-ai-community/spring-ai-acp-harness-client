@@ -10,9 +10,6 @@ import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.ToolNames;
-
-import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 /**
  * An {@link AcpHarnessRuntime} for an agent nobody wrote an adapter for.
@@ -173,19 +170,6 @@ public class RegistryAcpHarnessRuntime implements AcpHarnessRuntime {
 	 */
 	private static Map<String, String> environment(Map<String, String> registryEnv, AcpHarnessSettings settings) {
 		return AcpHarnessEnvironment.layered(registryEnv, ProviderEnvironment.of(settings.provider()), settings);
-	}
-
-	/**
-	 * Only an identifier the agent actually published, never the title.
-	 *
-	 * <p>
-	 * An adapter may fall back to the title because its author knows that agent's titles
-	 * are stable tool names. Nothing here knows that about an agent it has never seen,
-	 * and a wrong answer would turn an allowlist into an approval.
-	 */
-	@Override
-	public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		return ToolNames.fromRawInput(toolCall);
 	}
 
 	/**

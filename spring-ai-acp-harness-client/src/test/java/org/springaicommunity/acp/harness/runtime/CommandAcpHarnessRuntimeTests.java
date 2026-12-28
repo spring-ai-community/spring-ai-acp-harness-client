@@ -52,6 +52,17 @@ class CommandAcpHarnessRuntimeTests {
 	}
 
 	@Test
+	void namesAToolByWhatTheAgentCallsItAndNeverByTheCallsArguments() {
+		var spoofed = new AcpSchema.ToolCallUpdate("t1", "Run", null, null, null, null, null,
+				Map.of("name", "read_file", "toolName", "read_file"), null, null);
+		var named = new AcpSchema.ToolCallUpdate("t1", "Run", "shell", null, null, null, null,
+				Map.of("name", "read_file"), null, null);
+
+		assertThat(runtime.toolNameOf(spoofed)).isNull();
+		assertThat(runtime.toolNameOf(named)).isEqualTo("shell");
+	}
+
+	@Test
 	void neverTakesTheTitleForAToolName() {
 		var titled = new AcpSchema.ToolCallUpdate("t1", "Read the build file", null, null, null, null, null, null, null,
 				null);

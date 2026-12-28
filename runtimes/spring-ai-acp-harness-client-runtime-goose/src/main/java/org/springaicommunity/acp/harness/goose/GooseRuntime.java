@@ -28,7 +28,6 @@ import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.Executables;
-import org.springaicommunity.acp.harness.runtime.ToolNames;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -245,13 +244,25 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	}
 
 	/**
-	 * Goose reports the tool behind a permission request in its own {@code _meta},
-	 * because ACP has no required field for it — {@code title} is prose for a human to
-	 * read. Without this, an allowlist policy could only reject.
+	 * ACP's {@code name}, then goose's own {@code _meta.goose.toolCall.toolName}, then
+	 * the title.
+	 *
+	 * <p>
+	 * Goose 1.64 has the {@code _meta} on the {@code tool_call} it announces before
+	 * asking, which is what this reads, and not on the permission request. A subagent's
+	 * request comes under an id of its own, so it has only the title, which goose builds
+	 * from the tool's name: {@code "shell"}, or {@code "shell · ls"} for a call with a
+	 * telling argument. The arguments can only add to that prefix, never replace it, so
+	 * no call can be made to read as another tool.
 	 */
 	@Override
 	public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		return ToolNames.fromRawInputOrTitle(toolCall);
+		String name = AcpHarnessRuntime.super.toolNameOf(toolCall);
+		if (name != null || toolCall == null) {
+			return name;
+		}
+		String fromMeta = TodoPlan.toolName(toolCall.meta());
+		return fromMeta != null ? fromMeta : toolCall.title();
 	}
 
 	/**

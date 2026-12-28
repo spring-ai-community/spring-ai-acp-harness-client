@@ -32,7 +32,7 @@ Flux<String> text = acpHarnessClient.prompt("Explain the build").stream().conten
 | --- | --- |
 | `session(name)` | Runs in a named conversation; repeat calls with the same name keep context. Without it the turn runs in a throwaway session closed when the turn ends. Names match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`. |
 | `user(text)` | Appends user text; call more than once to build up a prompt. `prompt(text)` is shorthand. |
-| `options(…)` | Per-turn overrides of `timeout`, `model`, `mode` and `provider`, as an `AcpHarnessOptions` or a builder lambda. |
+| `options(…)` | Overrides of `timeout`, `model`, `mode` and `provider` for this turn only, as an `AcpHarnessOptions` or a builder lambda. The session's next turn goes back to the client's settings or, for an option they leave unset, to what the agent had. |
 | `principal(p)` | Runs on behalf of a user: their MCP credentials, their session (see [per-user OAuth](configuration/mcp-servers.md#per-user-oauth)). |
 | `call()` | Blocks and returns the finished turn. |
 | `stream()` | A `Flux` ending in exactly one terminal event. Cancelling the subscription cancels the turn on the agent. |

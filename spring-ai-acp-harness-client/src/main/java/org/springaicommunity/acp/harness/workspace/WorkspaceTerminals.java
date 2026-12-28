@@ -1,7 +1,8 @@
 package org.springaicommunity.acp.harness.workspace;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -162,7 +163,10 @@ public final class WorkspaceTerminals implements AutoCloseable {
 
 		private final long byteLimit;
 
+		/** The latest output; {@link #trim} holds it to {@link #byteLimit}. */
 		private final StringBuilder output = new StringBuilder();
+
+		private long outputBytes;
 
 		private volatile boolean truncated;
 
@@ -206,11 +210,13 @@ public final class WorkspaceTerminals implements AutoCloseable {
 
 		private void drain() {
 			Thread.ofVirtual().name("acp-terminal-" + id).start(() -> {
-				try (InputStream in = process.getInputStream()) {
-					byte[] buffer = new byte[8192];
+				// A reader keeps the bytes of a character that a read cut in half until
+				// the rest of it arrives.
+				try (Reader in = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
+					char[] buffer = new char[8192];
 					int read;
 					while ((read = in.read(buffer)) >= 0) {
-						append(new String(buffer, 0, read, StandardCharsets.UTF_8));
+						append(buffer, read);
 					}
 				}
 				catch (IOException ex) {
@@ -219,21 +225,45 @@ public final class WorkspaceTerminals implements AutoCloseable {
 			});
 		}
 
-		private synchronized void append(String chunk) {
-			long remaining = byteLimit - output.length();
-			if (remaining <= 0) {
-				truncated = true;
-				return;
+		/**
+		 * Trims only at twice the limit, so that a command writing far more than the
+		 * limit does not have the whole buffer moved for every chunk.
+		 */
+		private synchronized void append(char[] chunk, int length) {
+			output.append(chunk, 0, length);
+			for (int i = 0; i < length; i++) {
+				outputBytes += utf8Bytes(chunk[i]);
 			}
-			if (chunk.length() > remaining) {
-				output.append(chunk, 0, (int) remaining);
-				truncated = true;
-				return;
+			if (outputBytes / 2 > byteLimit) {
+				trim();
 			}
-			output.append(chunk);
+		}
+
+		/**
+		 * Drops the earliest output past the limit: ACP has the client truncate from the
+		 * beginning, at a character boundary, because the end is where a command says how
+		 * it went.
+		 */
+		private void trim() {
+			int dropped = 0;
+			while (dropped < output.length()
+					&& (outputBytes > byteLimit || Character.isLowSurrogate(output.charAt(dropped)))) {
+				outputBytes -= utf8Bytes(output.charAt(dropped++));
+				truncated = true;
+			}
+			output.delete(0, dropped);
+		}
+
+		/** A surrogate is half of a character that takes four bytes. */
+		private static int utf8Bytes(char c) {
+			if (c < 0x80) {
+				return 1;
+			}
+			return c < 0x800 || Character.isSurrogate(c) ? 2 : 3;
 		}
 
 		private synchronized AcpSchema.TerminalOutputResponse snapshot() {
+			trim();
 			AcpSchema.TerminalExitStatus status = process.isAlive() ? null
 					: new AcpSchema.TerminalExitStatus(process.exitValue(), null);
 			return new AcpSchema.TerminalOutputResponse(output.toString(), truncated, status);

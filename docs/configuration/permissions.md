@@ -12,7 +12,7 @@ spring:
         permissions:
           policy: allowlist          # deny (default) | allowlist | auto-approve | ask
           allowed-tools:
-            - developer__text_editor
+            - edit
             - inventory__lookup_part
 ```
 
@@ -24,6 +24,8 @@ spring:
 | `ask` | Puts each request to a person through the application's `PermissionPrompt` bean. `spring-ai-acp-harness-client-console` provides one (see [the console](../integrations/console.md#answering-permission-requests)); without one, the application fails to start rather than guess. If the turn ends before the person answers, the agent is told `cancelled` straight away and the thread asking is interrupted; an answer given after that is discarded. |
 
 To find the names an agent reports, run once with `logging.level.org.springaicommunity.acp.harness: DEBUG` and read them off the permission requests.
+
+The name is the one the agent gives the tool, in the request or in the tool call it announced just before, and never anything in `rawInput`: those are the call's arguments, which the model chooses. Goose names its built-in developer tools plainly (`shell`, `edit`) and other extensions' tools `extension__tool` (`inventory__lookup_part`). A request from one of Goose's subagents has only a title (`shell · ls -la`), so `allowlist` rejects it. An agent that names its tools nowhere has every request rejected.
 
 ## Mode decides whether the question is asked
 

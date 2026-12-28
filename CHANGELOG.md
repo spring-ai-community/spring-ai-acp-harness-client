@@ -20,6 +20,26 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   Goose answers `session/fork` without advertising it, so an adapter can now vouch for such an
   operation through `AcpHarnessRuntime.unadvertisedOperations()`.
 
+### Fixed
+
+- **Security:** `permissions.policy: allowlist` could be talked into approving a tool that was not on
+  the list. The tool's name was read from `rawInput`, which holds the call's arguments, so a call
+  with an argument `name: read_file` passed for `read_file`. It is now the `name` ACP has for it, or
+  for Goose its own `_meta` or title. An agent that names its tools only in `rawInput` has them
+  rejected. `ToolNames` is gone; `AcpHarnessRuntime.toolNameOf` answers with `name` by default.
+- `allowlist` now knows Goose's tools by name (`shell`, `inventory__lookup_part`). Goose
+  1.64 names a tool only in the call it announces before asking permission, so the request is now
+  read together with that call. An `allowed-tools` entry copied from the title Goose used to be
+  known by (`inventory: lookup part`) has to become the name (`inventory__lookup_part`).
+- A turn refused because its session was busy, or still waiting for it, had already applied its own
+  `options(…)` to the turn that was running. So had `openSession(name)` on a session in use, which
+  now leaves the options of an open session alone.
+- A turn's `options(…)` stayed in force for the session's later turns when the client's settings
+  left that option unset, while the session reported `NOT_REQUESTED`. The next turn now puts back
+  what the agent had.
+- Output of a `terminal/*` command past its limit lost its end; it now loses its beginning, as ACP
+  has it. The limit counts bytes, and a character split between two reads is no longer garbled.
+
 ### Changed
 
 - In a pool, `sessions().delete(id)` goes to the process that has the session open, and frees its

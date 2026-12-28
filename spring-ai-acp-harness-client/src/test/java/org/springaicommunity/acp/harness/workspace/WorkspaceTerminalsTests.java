@@ -132,6 +132,48 @@ class WorkspaceTerminalsTests {
 	}
 
 	@Test
+	@DisplayName("what is dropped past the limit is the earliest output, not the latest")
+	void keepsTheEndOfTheOutput() {
+		WorkspaceTerminals open = terminals(new TerminalAccess(true, Set.of(), 16, null, 4));
+
+		String id = start(open, request("sh", List.of("-c", "seq 1 20000; echo BUILD FAILED"), null));
+
+		eventually(() -> {
+			AcpSchema.TerminalOutputResponse output = open.output(new AcpSchema.TerminalOutputRequest(SESSION, id))
+				.block();
+			assertThat(output.output()).isEqualTo("00\nBUILD FAILED\n");
+			assertThat(output.truncated()).isTrue();
+		});
+	}
+
+	@Test
+	@DisplayName("the limit is in bytes, and never cuts a character in half")
+	void truncatesAtACharacterBoundary() {
+		WorkspaceTerminals open = terminals(new TerminalAccess(true, Set.of(), 10, null, 4));
+
+		String id = start(open, request("printf", List.of("%s", "\uD83D\uDE00".repeat(5)), null));
+
+		eventually(() -> {
+			AcpSchema.TerminalOutputResponse output = open.output(new AcpSchema.TerminalOutputRequest(SESSION, id))
+				.block();
+			assertThat(output.output()).isEqualTo("\uD83D\uDE00".repeat(2));
+			assertThat(output.truncated()).isTrue();
+		});
+	}
+
+	@Test
+	@DisplayName("a character whose bytes arrive in two reads is still one character")
+	void joinsACharacterSplitAcrossReads() {
+		WorkspaceTerminals open = terminals(TerminalAccess.unrestricted());
+
+		String id = start(open,
+				request("sh", List.of("-c", "printf 'caf\\303'; sleep 0.3; printf '\\251 done'"), null));
+
+		eventually(() -> assertThat(open.output(new AcpSchema.TerminalOutputRequest(SESSION, id)).block().output())
+			.isEqualTo("caf\u00e9 done"));
+	}
+
+	@Test
 	@DisplayName("releasing a terminal kills it and forgets it")
 	void releaseKillsAndForgets() {
 		WorkspaceTerminals open = terminals(TerminalAccess.unrestricted());

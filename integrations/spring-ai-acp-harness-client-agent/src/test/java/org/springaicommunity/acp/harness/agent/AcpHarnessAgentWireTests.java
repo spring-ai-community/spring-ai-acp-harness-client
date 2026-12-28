@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import io.spring.streamsource.Source;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,12 +37,9 @@ import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.ToolNames;
 import org.springaicommunity.acp.harness.session.SessionOwnershipException;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 import org.springaicommunity.acp.harness.test.ScriptedAcpAgent;
-
-import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -441,11 +437,6 @@ class AcpHarnessAgentWireTests {
 		@Override
 		public AcpHarnessLaunchSpec launch(AcpHarnessSettings settings) {
 			throw new UnsupportedOperationException("the scripted agent is already running");
-		}
-
-		@Override
-		public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-			return ToolNames.fromRawInput(toolCall);
 		}
 
 	}

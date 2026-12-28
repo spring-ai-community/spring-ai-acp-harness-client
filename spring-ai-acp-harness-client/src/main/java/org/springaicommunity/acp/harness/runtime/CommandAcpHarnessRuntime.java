@@ -2,11 +2,8 @@ package org.springaicommunity.acp.harness.runtime;
 
 import java.util.Map;
 
-import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
-
-import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 /**
  * Runs whatever command the application configured for an agent no adapter and no
@@ -62,16 +59,6 @@ public class CommandAcpHarnessRuntime implements AcpHarnessRuntime {
 		Map<String, String> env = AcpHarnessEnvironment.layered(Map.of(), ProviderEnvironment.of(settings.provider()),
 				settings);
 		return new AcpHarnessLaunchSpec.Stdio(command, settings.runtimeOptions().textList("args"), env);
-	}
-
-	/**
-	 * Only an identifier the agent actually published, never the title: nothing here
-	 * knows this agent's titles are stable, and a wrong answer would turn an allowlist
-	 * into an approval.
-	 */
-	@Override
-	public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		return ToolNames.fromRawInput(toolCall);
 	}
 
 	/**
