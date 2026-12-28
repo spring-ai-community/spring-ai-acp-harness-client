@@ -78,6 +78,12 @@ acpHarnessClient.prompt().session("review-123").user("Review the diff").stream()
 | `Completed` *(terminal)* | The turn reached the agent's own stop condition. |
 | `Failed` *(terminal)* | It did not: error, timeout, lost connection or cancellation. |
 
+For the whole answer without holding a thread while the agent works, take `response()` from the stream. It is what `call()` returns, as a `Mono`, and a failed turn is an error:
+
+```java
+Mono<AcpHarnessResponse> answer = acpHarnessClient.prompt("Summarise the README").stream().response();
+```
+
 Every turn emits **exactly one** terminal event, whatever happens, so a UI can close its progress indicator in one place. `event.terminal()` tests for either.
 
 ## Named sessions
@@ -92,7 +98,7 @@ Idle named sessions are closed after `spring.ai.acp.harness.pool.session-ttl` (6
 `openSession(name)` opens a session without spending a turn. It is how to learn what the negotiated tier actually achieved before the first prompt:
 
 ```java
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
+import org.springaicommunity.acp.harness.config.PortableOption;
 
 SessionConfiguration config = acpHarnessClient.openSession("review-123").configuration();
 config.applied(PortableOption.MODEL);          // the model this session is really using, or null
@@ -124,10 +130,10 @@ Most agents never speak between turns, and then the flux is simply quiet. Nothin
 
 ```java
 AcpHarnessSessions sessions = acpHarnessClient.sessions();
-if (sessions.supports(AcpHarnessSessions.Operation.LIST)) {
+if (sessions.supports(SessionOperation.LIST)) {
     List<StoredSession> stored = sessions.list();
 }
-if (sessions.supports(AcpHarnessSessions.Operation.LOAD)) {
+if (sessions.supports(SessionOperation.LOAD)) {
     sessions.load("review-123", storedId);      // reattach and replay history under this name
 }
 sessions.close("review-123");                   // always succeeds, told or not
@@ -164,7 +170,7 @@ finally {
 - **A fork is not read-only.** It works in the same workspace with the same tools. Give it a mode, and a [permission policy](configuration/permissions.md) that refuses what it must not do; a policy can tell the fork's requests by `request.sessionId()`. With `on-unsupported: warn`, check that the mode was applied before you prompt: `fork.configuration().applied(PortableOption.MODE)`.
 - **Delete a fork, and do not close it first.** Closing leaves the copy stored on the agent. Goose also gives a deleted session's id to the next fork, and answers *Session not found* for an id that was closed before it was deleted.
 - **With a pool**, a fork opens on the process its source is in, and counts against that process's `max-sessions-per-process`.
-- Goose does not advertise `session/fork`. Its adapter says it is there, so `supports(Operation.FORK)` answers `true`.
+- Goose does not advertise `session/fork`. Its adapter says it is there, so `supports(SessionOperation.FORK)` answers `true`.
 
 ## Other methods
 
@@ -178,4 +184,4 @@ finally {
 
 !!! tip
 
-    Migrating from the `goose-buildpack` `java-wrapper`? An `AcpHarnessExecutor` bean offers the old `GooseExecutor` method signatures and newline-delimited JSON events, with `AcpHarnessOptions` in place of `GooseOptions`.
+    Migrating from the `goose-buildpack` `java-wrapper`? An `AcpHarnessExecutor` bean offers the old `GooseExecutor` method signatures and newline-delimited JSON events, with `AcpHarnessOptions` in place of `GooseOptions`. It is deprecated since 0.11.0 and will be removed in a later release, so use it as a step on the way to `AcpHarnessClient`.

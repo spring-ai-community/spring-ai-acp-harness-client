@@ -3,22 +3,42 @@
 All notable changes to Spring AI ACP Harness Client are documented here. The project follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
-## [0.10.0] - Unreleased
+## [0.11.0] - Unreleased
 
 ### Added
 
-- `spring.ai.acp.harness.runtimes.<id>.command` for every runtime: Goose (as Codex and OpenCode
-  already had it) and registry agents. For a registry agent it replaces `npx -y <package>`,
-  `uvx <package>` or the downloaded binary and keeps the registry's own arguments and
-  environment, so `command: /opt/homebrew/bin/copilot` runs `copilot --acp`. (#52)
-- An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
-  `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
-  It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
 - `AcpHarnessSessions.fork(source, name)`: copies an open session into a new one with ACP's
   `session/fork`, for a question on the side that the conversation itself never sees. It works
   while the source is mid-turn, takes options of its own (such as a mode), keeps to the source's principal and, in a pool, to its process.
   Goose answers `session/fork` without advertising it, so an adapter can now vouch for such an
   operation through `AcpHarnessRuntime.unadvertisedOperations()`.
+- `AcpHarnessStream.response()`: the whole answer as a `Mono`, for a caller that must not hold a
+  thread while the agent works.
+
+### Changed
+
+- **Breaking:** types that several packages share moved out of the client and out of each other:
+  - `client.AcpHarnessClientException` is `org.springaicommunity.acp.harness.AcpHarnessClientException`.
+  - `AcpHarnessRuntime.PortableOption` is `config.PortableOption`, `AcpHarnessRuntime.McpScope` is
+    `mcp.McpScope`, and `AcpHarnessSessions.Operation` is `protocol.SessionOperation`.
+  - `ConfigResolver` and `ModelCatalog` are in the new package `negotiation`.
+- **Breaking:** `AcpHarnessSession` is a read-only interface. What only the client itself may do to a
+  session, such as taking its turn, is no longer on it.
+- **Breaking:** `ProviderSpec.findId()`, `findApiType()` and `findApiKey()` and
+  `AcpHarnessSettings.findModel()` are gone: `id()`, `apiType()`, `apiKey()` and `model()` answer the
+  same, since a blank setting now reads as null. A blank `model`, `mode` or `provider` in a prompt's
+  options is one that was not given, and no longer clears the client's own.
+- **Breaking:** `DefaultAcpHarnessClient`, `DefaultAcpHarnessSessions` and `AcpHarnessTurn` are built
+  differently. `AcpHarnessClientFactory` is still how to make a client.
+- `mcp.on-server-failure: fail` also covers a session that is loaded, resumed or forked, not only a
+  new one.
+- An empty prompt is refused when `stream()` is called on a pool too, not on subscription.
+- In a pool, `sessions().delete(id)` goes to the process that has the session open, and frees its
+  name at once. It used to go to any process, which left the live session where it was.
+
+### Deprecated
+
+- `AcpHarnessExecutor` and its package, for removal in a later release. Use `AcpHarnessClient`.
 
 ### Fixed
 
@@ -39,11 +59,29 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
   what the agent had.
 - Output of a `terminal/*` command past its limit lost its end; it now loses its beginning, as ACP
   has it. The limit counts bytes, and a character split between two reads is no longer garbled.
+- Opening or loading one session no longer holds up others, and making room in a pool no longer
+  holds up callers whose session is already placed.
+- `AcpHarnessSession.configOptions()` follows what the agent changes during a turn and between turns.
+- A `git` that hangs while a skill is installed is stopped after two minutes. The limit was there and
+  could not take effect.
+- A line of the agent's log read while it was still being written is read whole once it is finished,
+  so a warning about an MCP server is not missed.
+- A `config` value for OpenCode such as `"007"` is written as text, not as an invalid number.
+
+## [0.10.0] - Unreleased
+
+### Added
+
+- `spring.ai.acp.harness.runtimes.<id>.command` for every runtime: Goose (as Codex and OpenCode
+  already had it) and registry agents. For a registry agent it replaces `npx -y <package>`,
+  `uvx <package>` or the downloaded binary and keeps the registry's own arguments and
+  environment, so `command: /opt/homebrew/bin/copilot` runs `copilot --acp`. (#52)
+- An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
+  `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
+  It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
 
 ### Changed
 
-- In a pool, `sessions().delete(id)` goes to the process that has the session open, and frees its
-  name at once. It used to go to any process, which left the live session where it was.
 - A launch command the JVM cannot run is refused before the agent is started, with a message that
   names `spring.ai.acp.harness.runtimes.<id>.command` and the usual cause: an IDE launched from
   the desktop does not read shell startup files, so `npx` is found in a terminal and not there.
