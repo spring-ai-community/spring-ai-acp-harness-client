@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 

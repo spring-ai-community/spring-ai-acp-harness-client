@@ -134,6 +134,12 @@ public final class RuntimeOptions {
 		return text.isBlank() ? null : text;
 	}
 
+	/** The scalar at {@code path}, or {@code otherwise} when it is absent or blank. */
+	public String text(String path, String otherwise) {
+		String text = text(path);
+		return text == null ? otherwise : text;
+	}
+
 	/**
 	 * The list at {@code path}. A single comma-separated scalar counts as a list, because
 	 * that is how a list reaches us through an environment variable.

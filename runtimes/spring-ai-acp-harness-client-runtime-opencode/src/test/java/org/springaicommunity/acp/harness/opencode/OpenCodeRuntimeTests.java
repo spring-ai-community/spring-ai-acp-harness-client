@@ -8,10 +8,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
+import org.springaicommunity.acp.harness.mcp.McpScope;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,7 +60,7 @@ class OpenCodeRuntimeTests {
 
 		Path file = home.resolve("opencode.json");
 		assertThat(spec.env()).containsEntry(OpenCodeRuntime.CONFIG_ENV, file.toString());
-		assertThat(Files.readString(file)).isEqualTo("{\n  \"theme\": \"system\"\n}\n");
+		assertThat(Files.readString(file)).isEqualToIgnoringWhitespace("{\"theme\":\"system\"}");
 	}
 
 	@Test
@@ -113,15 +113,15 @@ class OpenCodeRuntimeTests {
 		Path file = home.resolve("opencode.json");
 		assertThat(spec.env()).containsEntry(OpenCodeRuntime.CONFIG_ENV, file.toString());
 		assertThat(Files.readString(file)).contains("\"@ai-sdk/openai-compatible\"")
-			.contains("\"baseURL\": \"https://gateway.example.com/team-x/openai/v1\"")
+			.contains("\"baseURL\" : \"https://gateway.example.com/team-x/openai/v1\"")
 			// OpenCode's own indirection, so the key stays in the environment.
-			.contains("\"apiKey\": \"{env:OPENAI_API_KEY}\"")
+			.contains("\"apiKey\" : \"{env:OPENAI_API_KEY}\"")
 			// Its model ids are provider/model, so the endpoint and its model are one
 			// entry.
-			.contains("\"model\": \"acme/llm-1\"")
+			.contains("\"model\" : \"acme/llm-1\"")
 			// The endpoint's key is exported as OPENAI_API_KEY, which would switch the
 			// vendor on too.
-			.contains("\"disabled_providers\": [\"openai\"]");
+			.contains("\"disabled_providers\" : [ \"openai\" ]");
 		assertThat(runtime.appliedOutOfBand(PortableOption.MODEL, settings)).isTrue();
 	}
 
@@ -137,11 +137,11 @@ class OpenCodeRuntimeTests {
 		runtime.provision(settings);
 
 		String config = Files.readString(home.resolve("opencode.json"));
-		assertThat(config).contains("\"acp\": {")
-			.doesNotContain("\"openai\": {")
-			.contains("\"name\": \"openai\"")
-			.contains("\"model\": \"acp/vendor/llm-1\"")
-			.contains("\"disabled_providers\": [\"openai\"]");
+		assertThat(config).contains("\"acp\" : {")
+			.doesNotContain("\"openai\" : {")
+			.contains("\"name\" : \"openai\"")
+			.contains("\"model\" : \"acp/vendor/llm-1\"")
+			.contains("\"disabled_providers\" : [ \"openai\" ]");
 		assertThat(runtime.appliedOutOfBand(PortableOption.MODEL, settings)).isTrue();
 	}
 

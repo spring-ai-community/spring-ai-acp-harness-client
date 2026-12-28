@@ -12,15 +12,14 @@ import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
 import org.springaicommunity.acp.harness.config.McpServerSpec;
 import org.springaicommunity.acp.harness.config.McpSettings;
 import org.springaicommunity.acp.harness.config.Validation;
 import org.springaicommunity.acp.harness.mcp.McpAccess;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -59,14 +58,14 @@ public final class SessionLifecycle {
 
 	private final McpFailures mcpFailures;
 
-	private final BiConsumer<AcpHarnessSession, AcpHarnessSettings> configurer;
+	private final BiConsumer<DefaultAcpHarnessSession, AcpHarnessSettings> configurer;
 
 	/**
 	 * @param configurer applies the negotiated tier to a session, throwing when it cannot
 	 */
 	public SessionLifecycle(AcpAsyncClient acp, String runtimeId, AcpHarnessSettings settings,
 			AcpSchema.@Nullable AgentCapabilities capabilities, SessionRegistry registry, McpAccess mcpAccess,
-			McpFailures mcpFailures, BiConsumer<AcpHarnessSession, AcpHarnessSettings> configurer) {
+			McpFailures mcpFailures, BiConsumer<DefaultAcpHarnessSession, AcpHarnessSettings> configurer) {
 		this.acp = acp;
 		this.runtimeId = runtimeId;
 		this.settings = settings;
@@ -88,12 +87,12 @@ public final class SessionLifecycle {
 		 * @return the agent's report, or null when none came in time
 		 */
 		@Nullable
-		AcpHarnessNotice await(String server, Duration timeout);
+		String await(String server, Duration timeout);
 
 	}
 
 	/** A session, and whether the call that asked for it is what created it. */
-	public record Opened(AcpHarnessSession session, boolean created) {
+	public record Opened(DefaultAcpHarnessSession session, boolean created) {
 	}
 
 	// --- beginning
@@ -106,9 +105,9 @@ public final class SessionLifecycle {
 	 * belong to the turns that run in it, one of which may be running now. A turn that
 	 * got to the new session first has the permit, and configures it itself.
 	 */
-	public AcpHarnessSession open(String name, @Nullable SessionPrincipal principal) {
+	public DefaultAcpHarnessSession open(String name, @Nullable SessionPrincipal principal) {
 		Opened opened = resolve(name, settings, principal);
-		AcpHarnessSession session = opened.session();
+		DefaultAcpHarnessSession session = opened.session();
 		if (opened.created() && acquireTurn(session, Duration.ZERO)) {
 			try {
 				configure(opened, settings);
@@ -127,7 +126,7 @@ public final class SessionLifecycle {
 	 */
 	public Opened resolve(String name, AcpHarnessSettings effective, @Nullable SessionPrincipal principal) {
 		AtomicReference<@Nullable AdvertisedSessionConfig> advertised = new AtomicReference<>();
-		AcpHarnessSession session = registry.resolve(name, principal, n -> {
+		DefaultAcpHarnessSession session = registry.resolve(name, principal, n -> {
 			McpAccess.Grant grant = mcpAccess.grant(principal, effective.mcpServers());
 			try {
 				AcpSchema.NewSessionResponse response = awaitNewSession(n,
@@ -178,7 +177,7 @@ public final class SessionLifecycle {
 	}
 
 	/** Waits for the session's turn permit; false when it did not come in time. */
-	public static boolean acquireTurn(AcpHarnessSession session, Duration wait) {
+	public static boolean acquireTurn(DefaultAcpHarnessSession session, Duration wait) {
 		try {
 			return session.tryBeginTurn(wait);
 		}
@@ -192,16 +191,16 @@ public final class SessionLifecycle {
 	 * Binds an agent-side session to a local name with {@code session/load}, replaying
 	 * its history.
 	 */
-	AcpHarnessSession load(String name, String sessionId, @Nullable SessionPrincipal principal) {
-		return attach(name, sessionId, principal, Operation.LOAD,
+	DefaultAcpHarnessSession load(String name, String sessionId, @Nullable SessionPrincipal principal) {
+		return attach(name, sessionId, principal, SessionOperation.LOAD,
 				servers -> acp
 					.loadSession(new AcpSchema.LoadSessionRequest(sessionId, settings.workspace().toString(), servers))
 					.map(response -> AdvertisedSessionConfig.of(response.configOptions(), response.modes())));
 	}
 
 	/** Same with {@code session/resume}, which replays nothing. */
-	AcpHarnessSession resume(String name, String sessionId, @Nullable SessionPrincipal principal) {
-		return attach(name, sessionId, principal, Operation.RESUME,
+	DefaultAcpHarnessSession resume(String name, String sessionId, @Nullable SessionPrincipal principal) {
+		return attach(name, sessionId, principal, SessionOperation.RESUME,
 				servers -> acp
 					.resumeSession(
 							new AcpSchema.ResumeSessionRequest(sessionId, settings.workspace().toString(), servers))
@@ -221,10 +220,10 @@ public final class SessionLifecycle {
 	 * caller was told does not exist must not stay loaded on the agent, where it would
 	 * count against its capacity until the process ends.
 	 */
-	private AcpHarnessSession attach(String name, String sessionId, @Nullable SessionPrincipal principal,
-			Operation operation, AttachCall call) {
+	private DefaultAcpHarnessSession attach(String name, String sessionId, @Nullable SessionPrincipal principal,
+			SessionOperation operation, AttachCall call) {
 		McpAccess.Grant grant = mcpAccess.grant(principal, settings.mcpServers());
-		AcpHarnessSession session = registry.adopt(name, sessionId, principal, grant::close);
+		DefaultAcpHarnessSession session = registry.adopt(name, sessionId, principal, grant::close);
 		AdvertisedSessionConfig advertised;
 		try {
 			advertised = call.send(handOver(settings, grant, operation.method())).block(settings.timeout());
@@ -257,7 +256,7 @@ public final class SessionLifecycle {
 	 * copy of the conversation would stay stored under an id nobody was told.
 	 * @param effective what to configure the fork with
 	 */
-	AcpHarnessSession fork(AcpHarnessSession source, String name, @Nullable SessionPrincipal principal,
+	DefaultAcpHarnessSession fork(DefaultAcpHarnessSession source, String name, @Nullable SessionPrincipal principal,
 			AcpHarnessSettings effective) {
 		Validation.requireName(name, "session name");
 		if (!source.belongsTo(principal)) {
@@ -271,10 +270,10 @@ public final class SessionLifecycle {
 		try {
 			response = acp
 				.forkSession(new AcpSchema.ForkSessionRequest(source.sessionId(), settings.workspace().toString(),
-						handOver(settings, grant, Operation.FORK.method())))
+						handOver(settings, grant, SessionOperation.FORK.method())))
 				.block(settings.timeout());
 			if (response == null || response.sessionId() == null) {
-				throw notAnswered(Operation.FORK, source.sessionId());
+				throw notAnswered(SessionOperation.FORK, source.sessionId());
 			}
 		}
 		catch (RuntimeException ex) {
@@ -282,7 +281,7 @@ public final class SessionLifecycle {
 			throw ex;
 		}
 		try {
-			AcpHarnessSession fork = registry.adopt(name, response.sessionId(), principal, grant::close);
+			DefaultAcpHarnessSession fork = registry.adopt(name, response.sessionId(), principal, grant::close);
 			// The copy starts in whatever mode the source's last turn asked for, and has
 			// the same way back.
 			fork.originals(source.originals());
@@ -297,13 +296,14 @@ public final class SessionLifecycle {
 	}
 
 	/** The steps after the agent has answered, for a session nobody else can see yet. */
-	private void ready(AcpHarnessSession session, AdvertisedSessionConfig advertised, AcpHarnessSettings effective) {
+	private void ready(DefaultAcpHarnessSession session, AdvertisedSessionConfig advertised,
+			AcpHarnessSettings effective) {
 		session.advertised(advertised);
 		failIfAnMcpServerDidNotLoad(effective);
 		configurer.accept(session, effective);
 	}
 
-	private AcpHarnessClientException notAnswered(Operation operation, String sessionId) {
+	private AcpHarnessClientException notAnswered(SessionOperation operation, String sessionId) {
 		return new AcpHarnessClientException(
 				"Agent '" + runtimeId + "' did not answer " + operation.method() + " for " + sessionId);
 	}
@@ -412,11 +412,11 @@ public final class SessionLifecycle {
 			return;
 		}
 		for (McpServerSpec server : effective.mcpServers()) {
-			AcpHarnessNotice failure = mcpFailures.await(server.name(), effective.mcp().detectTimeout());
+			String failure = mcpFailures.await(server.name(), effective.mcp().detectTimeout());
 			if (failure != null) {
 				throw new AcpHarnessClientException("Agent '" + runtimeId + "' could not load MCP server '"
 						+ server.name() + "', so this session would have run without its tools; the agent reported: "
-						+ failure.detail());
+						+ failure);
 			}
 		}
 	}
@@ -432,7 +432,7 @@ public final class SessionLifecycle {
 	 * {@link #closeWithoutWaiting} for why the distinction is not a stylistic one.
 	 */
 	public void close(String name) {
-		AcpHarnessSession session = registry.remove(name);
+		DefaultAcpHarnessSession session = registry.remove(name);
 		if (session != null) {
 			closeRemote(session.sessionId());
 		}
@@ -451,7 +451,7 @@ public final class SessionLifecycle {
 	 * open on the agent anyway. Nothing failed, so nothing said so.
 	 */
 	public void closeWithoutWaiting(String name) {
-		AcpHarnessSession session = registry.remove(name);
+		DefaultAcpHarnessSession session = registry.remove(name);
 		if (session != null) {
 			closeRemoteWithoutWaiting(session.sessionId());
 		}
@@ -478,7 +478,7 @@ public final class SessionLifecycle {
 	/** Removes a session nobody was given, by whichever method the agent has. */
 	private void discard(String sessionId) {
 		forget(sessionId);
-		if (!supports(Operation.DELETE)) {
+		if (!supports(SessionOperation.DELETE)) {
 			closeRemote(sessionId);
 			return;
 		}
@@ -491,14 +491,14 @@ public final class SessionLifecycle {
 	}
 
 	private void forget(String sessionId) {
-		AcpHarnessSession bound = registry.findBySessionId(sessionId);
+		DefaultAcpHarnessSession bound = registry.findBySessionId(sessionId);
 		if (bound != null) {
 			registry.remove(bound.name());
 		}
 	}
 
 	private void closeRemote(String sessionId) {
-		if (!supports(Operation.CLOSE)) {
+		if (!supports(SessionOperation.CLOSE)) {
 			return;
 		}
 		try {
@@ -511,7 +511,7 @@ public final class SessionLifecycle {
 	}
 
 	private void closeRemoteWithoutWaiting(String sessionId) {
-		if (!supports(Operation.CLOSE)) {
+		if (!supports(SessionOperation.CLOSE)) {
 			return;
 		}
 		acp.closeSession(new AcpSchema.CloseSessionRequest(sessionId)).subscribe(ignored -> {
@@ -519,11 +519,11 @@ public final class SessionLifecycle {
 	}
 
 	/** Whether the agent advertised {@code operation}. */
-	boolean supports(Operation operation) {
+	boolean supports(SessionOperation operation) {
 		if (capabilities == null) {
 			return false;
 		}
-		if (operation == Operation.LOAD) {
+		if (operation == SessionOperation.LOAD) {
 			return Boolean.TRUE.equals(capabilities.loadSession());
 		}
 		AcpSchema.SessionCapabilities session = capabilities.sessionCapabilities();

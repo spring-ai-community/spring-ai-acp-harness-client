@@ -20,7 +20,7 @@ class SessionRegistryTests {
 	void createsASessionOnceAndReusesItAfterwards() {
 		AtomicInteger created = new AtomicInteger();
 		registry.resolve("review", name -> "sid-" + created.incrementAndGet());
-		AcpHarnessSession second = registry.resolve("review", name -> "sid-" + created.incrementAndGet());
+		DefaultAcpHarnessSession second = registry.resolve("review", name -> "sid-" + created.incrementAndGet());
 
 		assertThat(created).hasValue(1);
 		assertThat(second.sessionId()).isEqualTo("sid-1");
@@ -108,11 +108,11 @@ class SessionRegistryTests {
 
 	@Test
 	void evictsIdleSessionsButNotOnesMidTurn() throws Exception {
-		AcpHarnessSession idle = registry.resolve("idle", name -> "sid-idle");
-		AcpHarnessSession busy = registry.resolve("busy", name -> "sid-busy");
+		DefaultAcpHarnessSession idle = registry.resolve("idle", name -> "sid-idle");
+		DefaultAcpHarnessSession busy = registry.resolve("busy", name -> "sid-busy");
 		assertThat(busy.tryBeginTurn(Duration.ofSeconds(1))).isTrue();
 
-		List<AcpHarnessSession> evicted = registry.evictIdle(Duration.ZERO);
+		List<DefaultAcpHarnessSession> evicted = registry.evictIdle(Duration.ZERO);
 
 		assertThat(evicted).containsExactly(idle);
 		assertThat(registry.knows("busy")).isTrue();
@@ -120,7 +120,7 @@ class SessionRegistryTests {
 
 	@Test
 	void aTurnPermitAdmitsOneCallerAtATime() throws Exception {
-		AcpHarnessSession session = registry.resolve("one", name -> "sid");
+		DefaultAcpHarnessSession session = registry.resolve("one", name -> "sid");
 
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isTrue();
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isFalse();
@@ -131,7 +131,7 @@ class SessionRegistryTests {
 
 	@Test
 	void endingATurnTwiceDoesNotHandOutTwoPermits() throws Exception {
-		AcpHarnessSession session = registry.resolve("one", name -> "sid");
+		DefaultAcpHarnessSession session = registry.resolve("one", name -> "sid");
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isTrue();
 
 		session.endTurn();
@@ -155,7 +155,9 @@ class SessionRegistryTests {
 			.hasMessageContaining("sid-1")
 			.hasMessageContaining("sid-2");
 
-		assertThat(registry.find("review")).isNotNull().extracting(AcpHarnessSession::sessionId).isEqualTo("sid-1");
+		assertThat(registry.find("review")).isNotNull()
+			.extracting(DefaultAcpHarnessSession::sessionId)
+			.isEqualTo("sid-1");
 	}
 
 	@Test

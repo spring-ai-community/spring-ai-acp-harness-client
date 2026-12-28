@@ -12,20 +12,22 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
-import org.springaicommunity.acp.harness.config.ConfigResolver;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.mcp.McpAccess;
+import org.springaicommunity.acp.harness.negotiation.ConfigResolver;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSessions;
+import org.springaicommunity.acp.harness.session.SessionLifecycle;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 import org.springaicommunity.acp.harness.session.SessionPrincipalResolver;
-import org.springaicommunity.acp.harness.session.SessionLifecycle;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
 import org.springaicommunity.acp.harness.turn.AcpHarnessTurn;
 import org.springaicommunity.acp.harness.turn.UpdateMapping;
@@ -68,7 +70,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 	 * mapping remembers the tool calls it reported as a plan. Weak, so a session the
 	 * registry has forgotten takes its mapping with it.
 	 */
-	private final Map<AcpHarnessSession, UpdateMapping> unpromptedMappings = Collections
+	private final Map<DefaultAcpHarnessSession, UpdateMapping> unpromptedMappings = Collections
 		.synchronizedMap(new WeakHashMap<>());
 
 	DefaultAcpHarnessClient(AgentConnection agent) {
@@ -97,7 +99,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 	 * not have open: one already closed here, or one being loaded under another name.
 	 */
 	private void deliverUnprompted(String sessionId, AcpSchema.SessionUpdate update) {
-		AcpHarnessSession session = sessions.findBySessionId(sessionId);
+		DefaultAcpHarnessSession session = sessions.findBySessionId(sessionId);
 		if (session == null) {
 			logger.trace("No open session {}; dropping update", sessionId);
 			return;
@@ -230,7 +232,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 				// Named per subscription, so subscribing twice is two throwaway turns.
 				String name = named != null ? named : "turn-" + UUID.randomUUID();
 				SessionLifecycle.Opened opened = lifecycle.resolve(name, effective, request.principal());
-				AcpHarnessSession session = opened.session();
+				DefaultAcpHarnessSession session = opened.session();
 				try {
 					beginTurn(session, wait);
 				}
@@ -263,7 +265,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 			return new DefaultAcpHarnessStream(events);
 		}
 
-		private void beginTurn(AcpHarnessSession session, Duration wait) {
+		private void beginTurn(DefaultAcpHarnessSession session, Duration wait) {
 			if (!SessionLifecycle.acquireTurn(session, wait)) {
 				throw new AcpHarnessSessionBusyException(
 						wait.isZero() ? "Session '" + session.name() + "' is busy with another turn"

@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;

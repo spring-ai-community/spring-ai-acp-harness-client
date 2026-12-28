@@ -12,9 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
-import org.springaicommunity.acp.harness.turn.AcpHarnessTurn.PlanTool;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -45,7 +44,7 @@ class AcpHarnessTurnTests {
 
 	private SessionUpdateRouter router;
 
-	private AcpHarnessSession session;
+	private DefaultAcpHarnessSession session;
 
 	@BeforeEach
 	void setUp() {

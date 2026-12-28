@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.client;
+package org.springaicommunity.acp.harness;
 
 import org.jspecify.annotations.Nullable;
 

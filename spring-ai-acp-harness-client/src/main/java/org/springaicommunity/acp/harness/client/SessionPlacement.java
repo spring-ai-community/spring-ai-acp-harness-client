@@ -13,8 +13,9 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.PoolSettings;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
+import org.springaicommunity.acp.harness.mcp.McpScope;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 
 /**

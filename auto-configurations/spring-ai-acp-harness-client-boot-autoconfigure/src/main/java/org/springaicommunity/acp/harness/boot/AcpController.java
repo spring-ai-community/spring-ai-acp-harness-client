@@ -29,15 +29,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessCapacityException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessSessionBusyException;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.Validation;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionOwnershipException;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 import org.springaicommunity.acp.harness.session.StoredSession;
@@ -207,7 +207,7 @@ public class AcpController {
 	 * fails costs those and not the answer.
 	 */
 	private Map<String, StoredSession> stored() {
-		if (!agent.sessions().supports(AcpHarnessSessions.Operation.LIST)) {
+		if (!agent.sessions().supports(SessionOperation.LIST)) {
 			return Map.of();
 		}
 		try {

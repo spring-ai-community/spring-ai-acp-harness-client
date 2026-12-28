@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -149,12 +149,12 @@ public final class AcpHarnessTurn {
 	 * <p>
 	 * Cold: nothing is sent until the returned Flux is subscribed, and each subscription
 	 * would run its own turn. Callers acquire the session's turn permit before
-	 * subscribing, once; the turn releases it ({@link AcpHarnessSession#endTurn}) when
-	 * the agent is done with the session. That is just before the terminal event for a
-	 * turn the agent finished, and later than it for one that was cancelled or timed out
-	 * — see the class description.
+	 * subscribing, once; the turn releases it ({@link DefaultAcpHarnessSession#endTurn})
+	 * when the agent is done with the session. That is just before the terminal event for
+	 * a turn the agent finished, and later than it for one that was cancelled or timed
+	 * out — see the class description.
 	 */
-	public Flux<AcpHarnessEvent> prompt(AcpHarnessSession session, List<AcpSchema.ContentBlock> content,
+	public Flux<AcpHarnessEvent> prompt(DefaultAcpHarnessSession session, List<AcpSchema.ContentBlock> content,
 			Duration timeout) {
 		return prompt(session, content, timeout, null);
 	}
@@ -167,7 +167,7 @@ public final class AcpHarnessTurn {
 	 * of it worth recording — the runtime's id, the model the negotiated tier settled on
 	 * — are things a turn does not know and its client does.
 	 */
-	public Flux<AcpHarnessEvent> prompt(AcpHarnessSession session, List<AcpSchema.ContentBlock> content,
+	public Flux<AcpHarnessEvent> prompt(DefaultAcpHarnessSession session, List<AcpSchema.ContentBlock> content,
 			Duration timeout, AcpHarnessObservations.@Nullable TurnContext observed) {
 		return Flux.create(sink -> new RunningTurn(context, session, sink, context.observations()
 			.turnStarted(observed == null

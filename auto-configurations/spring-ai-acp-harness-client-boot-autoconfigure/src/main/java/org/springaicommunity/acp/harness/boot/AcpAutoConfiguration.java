@@ -23,8 +23,8 @@ import org.springaicommunity.acp.harness.executor.AcpHarnessExecutor;
 import org.springaicommunity.acp.harness.executor.DefaultAcpHarnessExecutor;
 import org.springaicommunity.acp.harness.goose.GooseRuntime;
 import org.springaicommunity.acp.harness.mcp.McpCredentialsProvider;
-import org.springaicommunity.acp.harness.opencode.OpenCodeRuntime;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
+import org.springaicommunity.acp.harness.opencode.OpenCodeRuntime;
 import org.springaicommunity.acp.harness.permission.PermissionPrompt;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntimeProvider;
@@ -218,6 +218,7 @@ public class AcpAutoConfiguration {
 	 */
 	@Bean
 	@ConditionalOnMissingBean
+	@SuppressWarnings("removal")
 	AcpHarnessExecutor acpHarnessExecutor(AcpHarnessClient client) {
 		return new DefaultAcpHarnessExecutor(client);
 	}

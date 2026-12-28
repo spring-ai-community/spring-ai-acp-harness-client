@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -13,10 +13,18 @@ import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
+import org.springaicommunity.acp.harness.config.OnUnsupported;
 import org.springaicommunity.acp.harness.config.OptionResolution.Mechanism;
+import org.springaicommunity.acp.harness.config.OptionResolution;
+import org.springaicommunity.acp.harness.config.OriginalValue;
+import org.springaicommunity.acp.harness.config.PortableOption;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
+import org.springaicommunity.acp.harness.config.SessionConfiguration;
+import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -102,7 +110,7 @@ public final class ConfigResolver {
 	 * Provider first: on an agent that scopes its model list by provider, asking for a
 	 * model before the provider is set would be matched against the wrong list.
 	 */
-	public Mono<SessionConfiguration> apply(AcpAsyncClient client, AcpHarnessSession session,
+	public Mono<SessionConfiguration> apply(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings) {
 		return Mono.defer(() -> {
 			// As it was before this call set anything: a provider being set can change
@@ -127,7 +135,7 @@ public final class ConfigResolver {
 	 * be told; nor on the turn after one, when an option nobody asks for any more has to
 	 * go back to what it was.
 	 */
-	public void applyIfChanged(AcpAsyncClient client, AcpHarnessSession session, AcpHarnessSettings settings) {
+	public void applyIfChanged(AcpAsyncClient client, DefaultAcpHarnessSession session, AcpHarnessSettings settings) {
 		if (!isAlreadyRequested(session.configuration(), settings) || leavesBehind(session, settings)) {
 			apply(client, session, settings).block(settings.timeout());
 		}
@@ -150,7 +158,7 @@ public final class ConfigResolver {
 	/**
 	 * Whether an earlier call set an option that {@code settings} does not ask for.
 	 */
-	static boolean leavesBehind(AcpHarnessSession session, AcpHarnessSettings settings) {
+	static boolean leavesBehind(DefaultAcpHarnessSession session, AcpHarnessSettings settings) {
 		return session.originals().stream().anyMatch(original -> {
 			String requested = switch (original.option()) {
 				case PROVIDER -> settings.provider().id();
@@ -166,8 +174,9 @@ public final class ConfigResolver {
 	 * at once: when a later option fails, the next turn has to know that this one was
 	 * changed.
 	 */
-	private Mono<OptionResolution> settle(AcpAsyncClient client, AcpHarnessSession session, AcpHarnessSettings settings,
-			AdvertisedSessionConfig before, PortableOption option, @Nullable String value) {
+	private Mono<OptionResolution> settle(AcpAsyncClient client, DefaultAcpHarnessSession session,
+			AcpHarnessSettings settings, AdvertisedSessionConfig before, PortableOption option,
+			@Nullable String value) {
 		OptionResolution previous = session.configuration().of(option);
 		Attempt attempt = new Attempt(before, new HashSet<>());
 		return resolve(client, session, settings, attempt, option, value)
@@ -193,7 +202,7 @@ public final class ConfigResolver {
 	 * not. Not only when nothing is requested: Codex has two settings in the mode family,
 	 * and asking for one leaves the other where the last turn put it.
 	 */
-	private Mono<OptionResolution> restore(AcpAsyncClient client, AcpHarnessSession session,
+	private Mono<OptionResolution> restore(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings, Attempt attempt, PortableOption option, OptionResolution previous,
 			OptionResolution resolution) {
 		List<OriginalValue> stale = session.originals()
@@ -214,7 +223,7 @@ public final class ConfigResolver {
 		return result;
 	}
 
-	private Mono<OptionResolution> restore(AcpAsyncClient client, AcpHarnessSession session,
+	private Mono<OptionResolution> restore(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings, OriginalValue original, OptionResolution previous, OptionResolution outcome) {
 		PortableOption option = original.option();
 		String configId = original.configId();
@@ -256,7 +265,7 @@ public final class ConfigResolver {
 		}
 	}
 
-	private static boolean offers(AcpHarnessSession session, AcpHarnessSettings settings, OriginalValue original,
+	private static boolean offers(DefaultAcpHarnessSession session, AcpHarnessSettings settings, OriginalValue original,
 			String configId) {
 		AcpSchema.SessionConfigSelect select = session.advertised().select(configId, null);
 		return select != null && (sendsUnadvertised(settings, original.option())
@@ -267,7 +276,7 @@ public final class ConfigResolver {
 	 * Remembers what a setting held, before the first change to it; later ones would only
 	 * remember this client's own.
 	 */
-	private static void remember(AcpHarnessSession session, Attempt attempt, PortableOption option,
+	private static void remember(DefaultAcpHarnessSession session, Attempt attempt, PortableOption option,
 			@Nullable String configId, @Nullable String current) {
 		attempt.written().add(configId);
 		boolean known = session.originals()
@@ -285,7 +294,7 @@ public final class ConfigResolver {
 	 * Forgets a change the agent refused. Not one it never answered, which it may have
 	 * made.
 	 */
-	private static void notWritten(AcpHarnessSession session, Attempt attempt, @Nullable String configId,
+	private static void notWritten(DefaultAcpHarnessSession session, Attempt attempt, @Nullable String configId,
 			List<OriginalValue> known, Throwable error) {
 		if (!(error instanceof TimeoutException)) {
 			attempt.written().remove(configId);
@@ -293,7 +302,7 @@ public final class ConfigResolver {
 		}
 	}
 
-	private Mono<OptionResolution> resolve(AcpAsyncClient client, AcpHarnessSession session,
+	private Mono<OptionResolution> resolve(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings, Attempt attempt, PortableOption option, @Nullable String value) {
 		if (value == null || value.isBlank()) {
 			return Mono.just(OptionResolution.notRequested(option));
@@ -327,7 +336,7 @@ public final class ConfigResolver {
 	 * here rather than falling through to a weaker mechanism, and the message names what
 	 * it does offer.
 	 */
-	private Mono<OptionResolution> viaConfigOption(AcpAsyncClient client, AcpHarnessSession session,
+	private Mono<OptionResolution> viaConfigOption(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings, Attempt attempt, PortableOption option, String value) {
 		AdvertisedSessionConfig advertised = session.advertised();
 		String qualifier = option == PortableOption.MODEL ? settings.provider().id() : null;
@@ -394,7 +403,7 @@ public final class ConfigResolver {
 		return "the endpoint at " + settings.provider().findApiBase() + " serves " + String.join(", ", models);
 	}
 
-	private Mono<OptionResolution> set(AcpAsyncClient client, AcpHarnessSession session, Attempt attempt,
+	private Mono<OptionResolution> set(AcpAsyncClient client, DefaultAcpHarnessSession session, Attempt attempt,
 			PortableOption option, String requested, AcpSchema.SessionConfigSelect select, String value,
 			Mechanism mechanism) {
 		String configId = select.id();
@@ -422,8 +431,8 @@ public final class ConfigResolver {
 	 * {@code session/set_model} never became stable ACP, and acp-core 0.80.0 cannot send
 	 * it.
 	 */
-	private Mono<OptionResolution> viaLegacyState(AcpAsyncClient client, AcpHarnessSession session, Attempt attempt,
-			PortableOption option, String value) {
+	private Mono<OptionResolution> viaLegacyState(AcpAsyncClient client, DefaultAcpHarnessSession session,
+			Attempt attempt, PortableOption option, String value) {
 		AdvertisedSessionConfig advertised = session.advertised();
 		return switch (option) {
 			case MODE -> {
@@ -498,7 +507,7 @@ public final class ConfigResolver {
 				"applied by the " + runtime.id() + " adapter at launch"));
 	}
 
-	private static String noMechanism(AcpHarnessSession session) {
+	private static String noMechanism(DefaultAcpHarnessSession session) {
 		return session.advertised().isEmpty() ? "the agent advertised no configurable options"
 				: "the agent has no option for it";
 	}

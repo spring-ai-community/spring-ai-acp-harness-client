@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import com.agentclientprotocol.sdk.json.TypeRef;
 import com.agentclientprotocol.sdk.spec.AcpClientTransport;
@@ -39,12 +39,12 @@ public final class UnadvertisedOperationsTransport implements AcpClientTransport
 
 	private final AcpClientTransport delegate;
 
-	private final Set<Operation> operations;
+	private final Set<SessionOperation> operations;
 
 	/** The id of the initialize request, until its answer has been seen. */
 	private volatile @Nullable Object initializeId;
 
-	public UnadvertisedOperationsTransport(AcpClientTransport delegate, Set<Operation> operations) {
+	public UnadvertisedOperationsTransport(AcpClientTransport delegate, Set<SessionOperation> operations) {
 		this.delegate = delegate;
 		this.operations = Set.copyOf(operations);
 	}
@@ -75,8 +75,8 @@ public final class UnadvertisedOperationsTransport implements AcpClientTransport
 		Map<String, Object> result = object(response.result());
 		Map<String, Object> agent = object(result.get("agentCapabilities"));
 		Map<String, Object> session = object(agent.get("sessionCapabilities"));
-		for (Operation operation : operations) {
-			if (operation == Operation.LOAD) {
+		for (SessionOperation operation : operations) {
+			if (operation == SessionOperation.LOAD) {
 				agent.put("loadSession", true);
 			}
 			else {

@@ -16,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.McpServerSpec;
 import org.springaicommunity.acp.harness.config.Validation;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 
 /**

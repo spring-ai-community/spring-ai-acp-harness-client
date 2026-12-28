@@ -29,6 +29,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
@@ -345,7 +346,7 @@ public class ConsoleChat implements ApplicationListener<ApplicationReadyEvent> {
 		String next = nextName();
 		open(next);
 		session = next;
-		if (agent.sessions().supports(AcpHarnessSessions.Operation.CLOSE)) {
+		if (agent.sessions().supports(SessionOperation.CLOSE)) {
 			try {
 				agent.sessions().close(previous);
 			}
@@ -358,9 +359,9 @@ public class ConsoleChat implements ApplicationListener<ApplicationReadyEvent> {
 
 	private void listSessions() {
 		AcpHarnessSessions sessions = agent.sessions();
-		if (!sessions.supports(AcpHarnessSessions.Operation.LIST)) {
-			out.info("  " + agent.runtimeId() + " cannot list its conversations (no "
-					+ AcpHarnessSessions.Operation.LIST.method() + ")");
+		if (!sessions.supports(SessionOperation.LIST)) {
+			out.info("  " + agent.runtimeId() + " cannot list its conversations (no " + SessionOperation.LIST.method()
+					+ ")");
 			return;
 		}
 		List<StoredSession> stored = sessions.list();
@@ -385,16 +386,15 @@ public class ConsoleChat implements ApplicationListener<ApplicationReadyEvent> {
 		}
 		AcpHarnessSessions sessions = agent.sessions();
 		String next = nextName();
-		if (sessions.supports(AcpHarnessSessions.Operation.RESUME)) {
+		if (sessions.supports(SessionOperation.RESUME)) {
 			sessions.resume(next, sessionId);
 		}
-		else if (sessions.supports(AcpHarnessSessions.Operation.LOAD)) {
+		else if (sessions.supports(SessionOperation.LOAD)) {
 			sessions.load(next, sessionId);
 		}
 		else {
 			out.info("  " + agent.runtimeId() + " can neither resume nor load a conversation (no "
-					+ AcpHarnessSessions.Operation.RESUME.method() + " or " + AcpHarnessSessions.Operation.LOAD.method()
-					+ ")");
+					+ SessionOperation.RESUME.method() + " or " + SessionOperation.LOAD.method() + ")");
 			return;
 		}
 		session = next;

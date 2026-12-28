@@ -11,14 +11,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.SessionPlacement.Lease;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.mcp.McpScope;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.protocol.AcpProtocol;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
@@ -391,7 +393,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 		}
 
 		@Override
-		public boolean supports(Operation operation) {
+		public boolean supports(SessionOperation operation) {
 			return any().sessions().supports(operation);
 		}
 

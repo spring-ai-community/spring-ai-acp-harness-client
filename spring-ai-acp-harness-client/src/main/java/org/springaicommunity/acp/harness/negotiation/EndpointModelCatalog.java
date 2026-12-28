@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.io.IOException;
 import java.net.URI;
@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;

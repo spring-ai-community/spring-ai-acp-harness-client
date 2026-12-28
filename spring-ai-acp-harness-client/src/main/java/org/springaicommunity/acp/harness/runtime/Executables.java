@@ -32,6 +32,12 @@ public final class Executables {
 		return fromEnvironment(variable, System::getenv);
 	}
 
+	/** Same, or {@code otherwise} when the variable is unset or blank. */
+	public static String fromEnvironment(String variable, String otherwise) {
+		String configured = fromEnvironment(variable);
+		return configured == null ? otherwise : configured;
+	}
+
 	static @Nullable String fromEnvironment(String variable, UnaryOperator<@Nullable String> environment) {
 		String configured = environment.apply(variable);
 		if (configured == null || configured.isBlank()) {

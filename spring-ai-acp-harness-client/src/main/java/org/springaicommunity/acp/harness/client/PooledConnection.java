@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 
 /**
  * One connection's worth of {@link AcpHarnessClientPool}: at most one live

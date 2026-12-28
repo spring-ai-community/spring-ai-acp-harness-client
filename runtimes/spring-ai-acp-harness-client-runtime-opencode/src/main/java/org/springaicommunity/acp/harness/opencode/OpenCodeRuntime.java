@@ -1,26 +1,29 @@
 package org.springaicommunity.acp.harness.opencode;
 
+import java.math.BigDecimal;
 import java.net.URI;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.config.RuntimeOptions;
+import org.springaicommunity.acp.harness.mcp.McpScope;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.runtime.ConfigFiles;
 import org.springaicommunity.acp.harness.runtime.Executables;
+
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -89,12 +92,15 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	 */
 	private static final String DEFAULT_PROVIDER_KEY = "acp";
 
-	private static final Logger logger = LoggerFactory.getLogger(OpenCodeRuntime.class);
+	private static final JsonMapper JSON = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+
+	/** A number as JSON writes one, so a version or an id with a leading zero is not. */
+	private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?");
 
 	private final String executable;
 
 	public OpenCodeRuntime() {
-		this(defaultExecutable());
+		this(Executables.fromEnvironment(CLI_PATH_ENV, ID));
 	}
 
 	public OpenCodeRuntime(String executable) {
@@ -111,8 +117,7 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 		RuntimeOptions options = settings.runtimeOptions();
 		List<String> args = new ArrayList<>(List.of("acp"));
 		args.addAll(options.textList("args"));
-		String command = options.text("command");
-		return new AcpHarnessLaunchSpec.Stdio(command == null ? executable : command, args, environment(settings));
+		return new AcpHarnessLaunchSpec.Stdio(options.text("command", executable), args, environment(settings));
 	}
 
 	/**
@@ -127,18 +132,38 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	@Override
 	public void provision(AcpHarnessSettings settings) {
 		Map<String, Object> config = configFor(settings);
-		if (config.isEmpty()) {
-			return;
+		if (!config.isEmpty()) {
+			ConfigFiles.write(configFile(settings), json(config));
 		}
-		Path file = configFile(settings);
-		try {
-			Files.createDirectories(file.getParent());
-			Files.writeString(file, Json.write(config), StandardCharsets.UTF_8);
-			logger.debug("Wrote {} key(s) to {}", config.size(), file);
+	}
+
+	static String json(Map<String, Object> config) {
+		return JSON.writeValueAsString(typed(config)) + "\n";
+	}
+
+	/**
+	 * A number or boolean that came through the configuration as text, as a number or
+	 * boolean.
+	 */
+	private static @Nullable Object typed(@Nullable Object value) {
+		if (value instanceof Map<?, ?> map) {
+			Map<Object, @Nullable Object> typed = new LinkedHashMap<>();
+			map.forEach((key, nested) -> typed.put(key, typed(nested)));
+			return typed;
 		}
-		catch (IOException ex) {
-			throw new UncheckedIOException("Could not write " + CONFIG_FILE + " to " + file, ex);
+		if (value instanceof List<?> list) {
+			List<@Nullable Object> typed = new ArrayList<>();
+			list.forEach(nested -> typed.add(typed(nested)));
+			return typed;
 		}
+		if (!(value instanceof CharSequence text)) {
+			return value;
+		}
+		String scalar = text.toString();
+		if (scalar.equals("true") || scalar.equals("false")) {
+			return Boolean.valueOf(scalar);
+		}
+		return NUMBER.matcher(scalar).matches() ? new BigDecimal(scalar) : scalar;
 	}
 
 	/**
@@ -300,11 +325,6 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	private Path configFile(AcpHarnessSettings settings) {
 		String configured = settings.runtimeOptions().text("config-file");
 		return configured == null ? settings.runtimeHome().resolve(CONFIG_FILE) : Path.of(configured).toAbsolutePath();
-	}
-
-	private static String defaultExecutable() {
-		String configured = Executables.fromEnvironment(CLI_PATH_ENV);
-		return configured == null ? "opencode" : configured;
 	}
 
 }

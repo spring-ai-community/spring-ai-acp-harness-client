@@ -15,11 +15,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
+import org.springaicommunity.acp.harness.mcp.McpScope;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
@@ -752,7 +754,7 @@ class AcpHarnessClientPoolTests {
 
 			@Override
 			public List<AcpHarnessSession> open() {
-				return registry.all();
+				return List.copyOf(registry.all());
 			}
 
 			@Override
@@ -761,7 +763,7 @@ class AcpHarnessClientPoolTests {
 			}
 
 			@Override
-			public boolean supports(Operation operation) {
+			public boolean supports(SessionOperation operation) {
 				return true;
 			}
 

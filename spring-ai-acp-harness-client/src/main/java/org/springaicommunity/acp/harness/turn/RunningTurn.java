@@ -12,7 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -54,7 +54,7 @@ final class RunningTurn {
 
 	private final AcpHarnessTurn.Context context;
 
-	private final AcpHarnessSession session;
+	private final DefaultAcpHarnessSession session;
 
 	private final String sessionId;
 
@@ -78,7 +78,7 @@ final class RunningTurn {
 	/** The request itself. Disposing it withdraws it. */
 	private final Disposable.Swap request = Disposables.swap();
 
-	RunningTurn(AcpHarnessTurn.Context context, AcpHarnessSession session, FluxSink<AcpHarnessEvent> sink,
+	RunningTurn(AcpHarnessTurn.Context context, DefaultAcpHarnessSession session, FluxSink<AcpHarnessEvent> sink,
 			AcpHarnessObservations.TurnRecording recording) {
 		this.context = context;
 		this.session = session;

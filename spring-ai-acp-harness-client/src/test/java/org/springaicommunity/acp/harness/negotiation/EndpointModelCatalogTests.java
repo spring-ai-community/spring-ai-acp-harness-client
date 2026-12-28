@@ -1,19 +1,18 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

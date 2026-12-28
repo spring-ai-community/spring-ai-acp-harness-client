@@ -7,11 +7,10 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.context.annotation.Bean;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
-
-import io.micrometer.core.instrument.MeterRegistry;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
@@ -74,7 +73,7 @@ public class SmokeApplication {
 			if (info != null) {
 				logger.info("Agent: {}", info);
 			}
-			for (AcpHarnessSessions.Operation operation : AcpHarnessSessions.Operation.values()) {
+			for (SessionOperation operation : SessionOperation.values()) {
 				logger.info("Supports {}: {}", operation.method(), agent.sessions().supports(operation));
 			}
 

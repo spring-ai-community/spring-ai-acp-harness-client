@@ -5,9 +5,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.config.OnUnsupported;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.StoredSession;
 import org.springaicommunity.acp.harness.session.UnsupportedAcpHarnessOperationException;
@@ -22,7 +22,7 @@ class SessionOperationsWireTests extends WireTestSupport {
 
 	@Test
 	void aForksOwnModeIsAppliedBeforeItsFirstPromptAndNotToItsSource() {
-		var mode = org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption.MODE;
+		var mode = org.springaicommunity.acp.harness.config.PortableOption.MODE;
 		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
 			.sessionOperations("fork", "delete")
 			.select("mode", "mode", "auto", "auto", "approve")
@@ -60,7 +60,7 @@ class SessionOperationsWireTests extends WireTestSupport {
 
 			AcpHarnessSessions sessions = client.sessions();
 
-			assertThat(sessions.supports(AcpHarnessSessions.Operation.LIST)).isFalse();
+			assertThat(sessions.supports(SessionOperation.LIST)).isFalse();
 			assertThatThrownBy(sessions::list).isInstanceOf(UnsupportedAcpHarnessOperationException.class);
 			assertThatThrownBy(() -> sessions.load("a", "sid-1"))
 				.isInstanceOf(UnsupportedAcpHarnessOperationException.class);
@@ -79,7 +79,7 @@ class SessionOperationsWireTests extends WireTestSupport {
 
 			assertThat(client.sessions().list()).extracting(StoredSession::sessionId)
 				.containsExactly("sid-1", "sid-2", "sid-3");
-			assertThat(client.sessions().supports(AcpHarnessSessions.Operation.LIST)).isTrue();
+			assertThat(client.sessions().supports(SessionOperation.LIST)).isTrue();
 		}
 	}
 

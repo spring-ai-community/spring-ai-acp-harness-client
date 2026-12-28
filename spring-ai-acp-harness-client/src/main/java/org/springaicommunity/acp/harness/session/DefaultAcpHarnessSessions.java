@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.Validation;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -59,7 +60,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 
 	@Override
 	public List<StoredSession> list(Path cwd) {
-		require(Operation.LIST);
+		require(SessionOperation.LIST);
 		List<StoredSession> found = new ArrayList<>();
 		String cursor = null;
 		for (int page = 0; page < MAX_PAGES; page++) {
@@ -98,14 +99,14 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 
 	@Override
 	public AcpHarnessSession load(String name, String sessionId, @Nullable SessionPrincipal principal) {
-		require(Operation.LOAD);
+		require(SessionOperation.LOAD);
 		Validation.requireText(sessionId, "session id");
 		return lifecycle.load(name, sessionId, principal);
 	}
 
 	@Override
 	public AcpHarnessSession resume(String name, String sessionId, @Nullable SessionPrincipal principal) {
-		require(Operation.RESUME);
+		require(SessionOperation.RESUME);
 		Validation.requireText(sessionId, "session id");
 		return lifecycle.resume(name, sessionId, principal);
 	}
@@ -118,8 +119,8 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	@Override
 	public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
 			AcpHarnessOptions options) {
-		require(Operation.FORK);
-		AcpHarnessSession original = registry.find(source);
+		require(SessionOperation.FORK);
+		DefaultAcpHarnessSession original = registry.find(source);
 		if (original == null) {
 			throw new IllegalStateException("Session '" + source + "' is not open, so it cannot be forked");
 		}
@@ -132,7 +133,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 
 	@Override
 	public void delete(String sessionId) {
-		require(Operation.DELETE);
+		require(SessionOperation.DELETE);
 		Validation.requireText(sessionId, "session id");
 		lifecycle.delete(sessionId);
 	}
@@ -144,7 +145,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 
 	@Override
 	public List<AcpHarnessSession> open() {
-		return registry.all();
+		return List.copyOf(registry.all());
 	}
 
 	@Override
@@ -153,11 +154,11 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	}
 
 	@Override
-	public boolean supports(Operation operation) {
+	public boolean supports(SessionOperation operation) {
 		return lifecycle.supports(operation);
 	}
 
-	private void require(Operation operation) {
+	private void require(SessionOperation operation) {
 		if (!supports(operation)) {
 			throw new UnsupportedAcpHarnessOperationException(runtimeId, operation);
 		}

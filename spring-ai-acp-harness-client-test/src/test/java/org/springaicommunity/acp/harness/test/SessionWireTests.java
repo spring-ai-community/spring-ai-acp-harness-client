@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientPool;
 import org.springaicommunity.acp.harness.client.AcpHarnessSessionBusyException;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
@@ -13,6 +13,7 @@ import org.springaicommunity.acp.harness.config.OnUnsupported;
 import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -261,7 +262,8 @@ class SessionWireTests extends WireTestSupport {
 
 			client.prompt().session("shared").user("one").stream().events().doOnComplete(() -> {
 				try {
-					freeOnCompletion.set(client.session("shared").tryBeginTurn(Duration.ZERO));
+					freeOnCompletion
+						.set(((DefaultAcpHarnessSession) client.session("shared")).tryBeginTurn(Duration.ZERO));
 				}
 				catch (InterruptedException ex) {
 					Thread.currentThread().interrupt();
@@ -271,8 +273,8 @@ class SessionWireTests extends WireTestSupport {
 			assertThat(freeOnCompletion).isTrue();
 			AcpHarnessSession session = client.session("shared");
 			Thread.sleep(200);
-			assertThat(session.tryBeginTurn(Duration.ZERO)).isFalse();
-			session.endTurn();
+			assertThat(((DefaultAcpHarnessSession) session).tryBeginTurn(Duration.ZERO)).isFalse();
+			((DefaultAcpHarnessSession) session).endTurn();
 		}
 	}
 

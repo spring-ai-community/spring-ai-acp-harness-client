@@ -9,9 +9,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

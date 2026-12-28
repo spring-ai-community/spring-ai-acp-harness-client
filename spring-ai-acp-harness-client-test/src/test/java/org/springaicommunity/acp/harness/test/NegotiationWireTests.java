@@ -8,9 +8,8 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.client.AcpHarnessSessionBusyException;
 import org.springaicommunity.acp.harness.config.OnUnsupported;
 import org.springaicommunity.acp.harness.config.OptionResolution.Mechanism;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -187,7 +186,7 @@ class NegotiationWireTests extends WireTestSupport {
 
 	@Test
 	void aTurnsOwnOptionsEndWithIt() {
-		var mode = org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption.MODE;
+		var mode = org.springaicommunity.acp.harness.config.PortableOption.MODE;
 		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().select("mode", "mode", "auto", "auto", "plan").build();
 				AcpHarnessClient client = connect(agent, settings().build())) {
 

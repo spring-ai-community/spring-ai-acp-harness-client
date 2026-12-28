@@ -30,7 +30,11 @@ import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
  * New code should use {@code AcpHarnessClient} instead. This interface exists to make a
  * migration cheap, not to be the nicer of the two: it is blocking, it returns strings,
  * and it cannot express a tool call or a plan.
+ *
+ * @deprecated since 0.11.0, to be removed in a later release: use
+ * {@code AcpHarnessClient}
  */
+@Deprecated(since = "0.11.0", forRemoval = true)
 public interface AcpHarnessExecutor {
 
 	/** Runs one prompt in a throwaway session and returns the assistant's text. */

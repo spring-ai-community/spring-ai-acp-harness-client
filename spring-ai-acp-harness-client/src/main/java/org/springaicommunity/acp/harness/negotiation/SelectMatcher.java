@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.util.List;
 import java.util.Locale;

@@ -37,7 +37,13 @@ record AgentConnection(AcpAsyncClient acp, AcpHarnessRuntime runtime, AcpHarness
 	}
 
 	McpFailures mcpFailures() {
-		return watcher == null ? McpFailures.UNKNOWN : watcher::awaitNotice;
+		if (watcher == null) {
+			return McpFailures.UNKNOWN;
+		}
+		return (server, timeout) -> {
+			AcpHarnessNotice failure = watcher.awaitNotice(server, timeout);
+			return failure == null ? null : failure.detail();
+		};
 	}
 
 	boolean isAlive() {

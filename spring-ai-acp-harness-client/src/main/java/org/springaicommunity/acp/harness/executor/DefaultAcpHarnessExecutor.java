@@ -5,8 +5,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
-import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
+import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 
@@ -21,7 +21,11 @@ import reactor.core.scheduler.Schedulers;
  * A thin adapter on purpose. Everything it does — sessions, turns, the one-terminal-event
  * invariant, cancellation on close — is the client's; what this adds is the older shape
  * of the calls and the older shape of the output.
+ *
+ * @deprecated since 0.11.0, to be removed in a later release: use
+ * {@code AcpHarnessClient}
  */
+@Deprecated(since = "0.11.0", forRemoval = true)
 public final class DefaultAcpHarnessExecutor implements AcpHarnessExecutor {
 
 	private final AcpHarnessClient client;

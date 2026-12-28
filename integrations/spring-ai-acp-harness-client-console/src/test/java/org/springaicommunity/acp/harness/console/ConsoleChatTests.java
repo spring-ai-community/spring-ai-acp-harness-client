@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.config.SessionConfiguration;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
@@ -206,7 +207,7 @@ class ConsoleChatTests {
 
 	@Test
 	void newStartsAFreshNamedSessionAndClosesTheOldOneWhereTheAgentCan() {
-		when(sessions.supports(AcpHarnessSessions.Operation.CLOSE)).thenReturn(true);
+		when(sessions.supports(SessionOperation.CLOSE)).thenReturn(true);
 		TestTerminals.Scripted terminal = TestTerminals.typing("/new\nhello again\n");
 
 		ConsoleChat chat = chat(terminal);
@@ -229,7 +230,7 @@ class ConsoleChatTests {
 
 	@Test
 	void sessionsListsWhatTheAgentStored() {
-		when(sessions.supports(AcpHarnessSessions.Operation.LIST)).thenReturn(true);
+		when(sessions.supports(SessionOperation.LIST)).thenReturn(true);
 		when(sessions.list()).thenReturn(List.of(new StoredSession("sess-42", temp, "Q3 capacity review", null)));
 		when(agent.session("console")).thenReturn(null);
 		TestTerminals.Scripted terminal = TestTerminals.typing("/sessions\n");
@@ -241,7 +242,7 @@ class ConsoleChatTests {
 
 	@Test
 	void resumeLoadsWhenTheAgentCannotResume() {
-		when(sessions.supports(AcpHarnessSessions.Operation.LOAD)).thenReturn(true);
+		when(sessions.supports(SessionOperation.LOAD)).thenReturn(true);
 		TestTerminals.Scripted terminal = TestTerminals.typing("/resume sess-42\nwhere were we?\n");
 
 		chat(terminal).run();

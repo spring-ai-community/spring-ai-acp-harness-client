@@ -32,7 +32,7 @@ public final class SessionRegistry {
 
 	private static final Logger logger = LoggerFactory.getLogger(SessionRegistry.class);
 
-	private final Map<String, AcpHarnessSession> sessions = new ConcurrentHashMap<>();
+	private final Map<String, DefaultAcpHarnessSession> sessions = new ConcurrentHashMap<>();
 
 	/**
 	 * One lock per name being opened, there only while someone holds or waits for it. Not
@@ -46,7 +46,7 @@ public final class SessionRegistry {
 	 * this registry has never seen the name.
 	 * @param factory called at most once per name, with only that name locked
 	 */
-	public AcpHarnessSession resolve(String name, Function<String, String> factory) {
+	public DefaultAcpHarnessSession resolve(String name, Function<String, String> factory) {
 		return resolve(name, null, n -> new Opened(factory.apply(n), null));
 	}
 
@@ -65,18 +65,19 @@ public final class SessionRegistry {
 	 * release whatever it acquired if it throws
 	 * @throws SessionOwnershipException if the name is open for someone else
 	 */
-	public AcpHarnessSession resolve(String name, @Nullable SessionPrincipal principal,
+	public DefaultAcpHarnessSession resolve(String name, @Nullable SessionPrincipal principal,
 			Function<String, Opened> factory) {
 		Validation.requireName(name, "session name");
-		AcpHarnessSession known = sessions.get(name);
-		AcpHarnessSession session = known != null ? known : locked(name, () -> {
-			AcpHarnessSession openedMeanwhile = sessions.get(name);
+		DefaultAcpHarnessSession known = sessions.get(name);
+		DefaultAcpHarnessSession session = known != null ? known : locked(name, () -> {
+			DefaultAcpHarnessSession openedMeanwhile = sessions.get(name);
 			if (openedMeanwhile != null) {
 				return openedMeanwhile;
 			}
 			Opened opened = factory.apply(name);
 			logger.debug("Created session '{}' as {}", name, opened.sessionId());
-			AcpHarnessSession created = new AcpHarnessSession(name, opened.sessionId(), principal, opened.release());
+			DefaultAcpHarnessSession created = new DefaultAcpHarnessSession(name, opened.sessionId(), principal,
+					opened.release());
 			sessions.put(name, created);
 			return created;
 		});
@@ -104,7 +105,7 @@ public final class SessionRegistry {
 	 * and doing it silently would strand whichever session lost.
 	 * @throws IllegalStateException if the name is already registered
 	 */
-	public AcpHarnessSession adopt(String name, String sessionId) {
+	public DefaultAcpHarnessSession adopt(String name, String sessionId) {
 		return adopt(name, sessionId, null, null);
 	}
 
@@ -114,11 +115,11 @@ public final class SessionRegistry {
 	 * @param release run once when the registry forgets the session — including when the
 	 * name turns out to be taken, so the caller never has to clean up after a refusal
 	 */
-	public AcpHarnessSession adopt(String name, String sessionId, @Nullable SessionPrincipal principal,
+	public DefaultAcpHarnessSession adopt(String name, String sessionId, @Nullable SessionPrincipal principal,
 			@Nullable Runnable release) {
 		Validation.requireName(name, "session name");
-		AcpHarnessSession adopted = new AcpHarnessSession(name, sessionId, principal, release);
-		AcpHarnessSession existing = locked(name, () -> sessions.putIfAbsent(name, adopted));
+		DefaultAcpHarnessSession adopted = new DefaultAcpHarnessSession(name, sessionId, principal, release);
+		DefaultAcpHarnessSession existing = locked(name, () -> sessions.putIfAbsent(name, adopted));
 		if (existing != null) {
 			adopted.release();
 			throw new IllegalStateException("Session '" + name + "' is already open as " + existing.sessionId()
@@ -154,13 +155,13 @@ public final class SessionRegistry {
 	}
 
 	/** The session open under {@code name}, or null. */
-	public @Nullable AcpHarnessSession find(String name) {
+	public @Nullable DefaultAcpHarnessSession find(String name) {
 		return sessions.get(name);
 	}
 
 	/** The open session the agent knows as {@code sessionId}, or null when none is. */
-	public @Nullable AcpHarnessSession findBySessionId(String sessionId) {
-		for (AcpHarnessSession session : sessions.values()) {
+	public @Nullable DefaultAcpHarnessSession findBySessionId(String sessionId) {
+		for (DefaultAcpHarnessSession session : sessions.values()) {
 			if (session.sessionId().equals(sessionId)) {
 				return session;
 			}
@@ -177,9 +178,9 @@ public final class SessionRegistry {
 	 * the caller owns that.
 	 * @return the session forgotten, or null if the name was not open
 	 */
-	public @Nullable AcpHarnessSession remove(String name) {
+	public @Nullable DefaultAcpHarnessSession remove(String name) {
 		// Waits for a session being opened under this name, so it is not left behind.
-		AcpHarnessSession removed = locked(name, () -> sessions.remove(name));
+		DefaultAcpHarnessSession removed = locked(name, () -> sessions.remove(name));
 		if (removed != null) {
 			removed.release();
 		}
@@ -190,9 +191,9 @@ public final class SessionRegistry {
 	 * Removes sessions idle longer than {@code ttl} that are not mid-turn.
 	 * @return the sessions evicted, so the caller can close them on the agent
 	 */
-	public List<AcpHarnessSession> evictIdle(Duration ttl) {
+	public List<DefaultAcpHarnessSession> evictIdle(Duration ttl) {
 		Instant cutoff = Instant.now().minus(ttl);
-		List<AcpHarnessSession> evicted = sessions.values().stream().filter(s -> s.idleSince(cutoff)).toList();
+		List<DefaultAcpHarnessSession> evicted = sessions.values().stream().filter(s -> s.idleSince(cutoff)).toList();
 		evicted.forEach(s -> {
 			if (sessions.remove(s.name(), s)) {
 				s.release();
@@ -204,14 +205,14 @@ public final class SessionRegistry {
 		return evicted;
 	}
 
-	public List<AcpHarnessSession> all() {
+	public List<DefaultAcpHarnessSession> all() {
 		return List.copyOf(sessions.values());
 	}
 
 	public void clear() {
-		List<AcpHarnessSession> all = List.copyOf(sessions.values());
+		List<DefaultAcpHarnessSession> all = List.copyOf(sessions.values());
 		sessions.clear();
-		all.forEach(AcpHarnessSession::release);
+		all.forEach(DefaultAcpHarnessSession::release);
 	}
 
 	public int size() {

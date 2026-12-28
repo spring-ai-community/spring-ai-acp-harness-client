@@ -11,6 +11,7 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
@@ -164,33 +165,33 @@ public class FakeAcpHarnessClient implements AcpHarnessClient {
 
 	private static final class NoSessions implements AcpHarnessSessions {
 
-		private static UnsupportedAcpHarnessOperationException unsupported(Operation operation) {
+		private static UnsupportedAcpHarnessOperationException unsupported(SessionOperation operation) {
 			return new UnsupportedAcpHarnessOperationException("fake", operation);
 		}
 
 		@Override
 		public List<StoredSession> list() {
-			throw unsupported(Operation.LIST);
+			throw unsupported(SessionOperation.LIST);
 		}
 
 		@Override
 		public List<StoredSession> list(Path cwd) {
-			throw unsupported(Operation.LIST);
+			throw unsupported(SessionOperation.LIST);
 		}
 
 		@Override
 		public AcpHarnessSession load(String name, String sessionId) {
-			throw unsupported(Operation.LOAD);
+			throw unsupported(SessionOperation.LOAD);
 		}
 
 		@Override
 		public AcpHarnessSession resume(String name, String sessionId) {
-			throw unsupported(Operation.RESUME);
+			throw unsupported(SessionOperation.RESUME);
 		}
 
 		@Override
 		public void delete(String sessionId) {
-			throw unsupported(Operation.DELETE);
+			throw unsupported(SessionOperation.DELETE);
 		}
 
 		@Override
@@ -208,7 +209,7 @@ public class FakeAcpHarnessClient implements AcpHarnessClient {
 		}
 
 		@Override
-		public boolean supports(Operation operation) {
+		public boolean supports(SessionOperation operation) {
 			return false;
 		}
 

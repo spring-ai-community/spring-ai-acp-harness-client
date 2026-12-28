@@ -1,7 +1,6 @@
 package org.springaicommunity.acp.harness.config;
 
 import org.jspecify.annotations.Nullable;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 
 /**
  * What became of one requested option: what was asked for, what the agent actually took,

@@ -3,7 +3,6 @@ package org.springaicommunity.acp.harness.codex;
 import java.net.URI;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -16,12 +15,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.config.RuntimeOptions;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.runtime.ConfigFiles;
 import org.springaicommunity.acp.harness.runtime.Executables;
 
 /**
@@ -103,7 +104,7 @@ public class CodexRuntime implements AcpHarnessRuntime {
 	private final @Nullable String executable;
 
 	public CodexRuntime() {
-		this.executable = defaultExecutable();
+		this.executable = Executables.fromEnvironment(CLI_PATH_ENV);
 	}
 
 	public CodexRuntime(String executable) {
@@ -171,11 +172,8 @@ public class CodexRuntime implements AcpHarnessRuntime {
 			return;
 		}
 		Path home = managedHome(settings);
+		ConfigFiles.write(home.resolve(CONFIG_FILE), Toml.write(config));
 		try {
-			Files.createDirectories(home);
-			Path file = home.resolve(CONFIG_FILE);
-			Files.writeString(file, Toml.write(config), StandardCharsets.UTF_8);
-			logger.debug("Wrote {} key(s) to {}", config.size(), file);
 			if (signsInWithKey(settings)) {
 				unlinkCredentials(home);
 			}
@@ -184,7 +182,7 @@ public class CodexRuntime implements AcpHarnessRuntime {
 			}
 		}
 		catch (IOException ex) {
-			throw new UncheckedIOException("Could not write " + CONFIG_FILE + " under " + home, ex);
+			throw new UncheckedIOException("Could not prepare the credentials under " + home, ex);
 		}
 	}
 
@@ -328,10 +326,6 @@ public class CodexRuntime implements AcpHarnessRuntime {
 			Files.delete(link);
 			logger.debug("Removed {}: the configured key is the credential", link);
 		}
-	}
-
-	private static @Nullable String defaultExecutable() {
-		return Executables.fromEnvironment(CLI_PATH_ENV);
 	}
 
 	/** Where Codex would look if this adapter did nothing. */

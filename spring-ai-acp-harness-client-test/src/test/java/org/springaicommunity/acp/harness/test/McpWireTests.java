@@ -17,7 +17,6 @@ import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionExcep
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -251,8 +250,8 @@ class McpWireTests extends WireTestSupport {
 	void aForkAnswersWhileItsSourceIsMidTurnAndItsRouteEndsWithIt() throws Exception {
 		AcpHarnessRuntime vouching = new ScriptedRuntime() {
 			@Override
-			public java.util.Set<org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation> unadvertisedOperations() {
-				return java.util.Set.of(org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation.FORK);
+			public java.util.Set<org.springaicommunity.acp.harness.protocol.SessionOperation> unadvertisedOperations() {
+				return java.util.Set.of(org.springaicommunity.acp.harness.protocol.SessionOperation.FORK);
 			}
 		};
 		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
@@ -266,8 +265,7 @@ class McpWireTests extends WireTestSupport {
 							.build(),
 						agent.transport())) {
 			var operations = client.sessions();
-			assertThat(java.util.Arrays
-				.stream(org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation.values())
+			assertThat(java.util.Arrays.stream(org.springaicommunity.acp.harness.protocol.SessionOperation.values())
 				.filter(operations::supports)
 				.map(Enum::name)).containsExactlyInAnyOrder("FORK", "DELETE", "CLOSE");
 			String source = client.openSession("review").sessionId();

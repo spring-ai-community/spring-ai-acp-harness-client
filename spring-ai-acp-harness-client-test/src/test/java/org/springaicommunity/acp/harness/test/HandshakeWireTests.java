@@ -1,8 +1,8 @@
 package org.springaicommunity.acp.harness.test;
 
 import org.junit.jupiter.api.Test;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 
@@ -122,7 +122,7 @@ class HandshakeWireTests extends WireTestSupport {
 		ScriptedAcpAgent agent = ScriptedAcpAgent.builder().authMethods("api-key").refusesAuthentication(true).build();
 
 		assertThatThrownBy(() -> connectSigningInWith(agent, "api-key"))
-			.isInstanceOf(org.springaicommunity.acp.harness.client.AcpHarnessClientException.class)
+			.isInstanceOf(org.springaicommunity.acp.harness.AcpHarnessClientException.class)
 			.hasMessageContaining("refused authentication with 'api-key'");
 		agent.close();
 	}
