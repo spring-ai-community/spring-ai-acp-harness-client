@@ -2,6 +2,7 @@ package org.springaicommunity.acp.harness.session;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,6 +61,49 @@ class SessionRegistryTests {
 
 		assertThat(created).hasValue(1);
 		assertThat(registry.size()).isEqualTo(1);
+	}
+
+	/**
+	 * Opening waits for the agent, for as long as the client's timeout. No other session
+	 * may wait with it, whatever its name hashes to.
+	 */
+	@Test
+	void openingOneSessionHoldsUpNoOther() throws Exception {
+		CountDownLatch opening = new CountDownLatch(1);
+		CountDownLatch answered = new CountDownLatch(1);
+		Thread slow = Thread.ofVirtual().start(() -> registry.resolve("slow", name -> {
+			opening.countDown();
+			try {
+				answered.await();
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			return "sid-slow";
+		}));
+		opening.await();
+
+		CompletableFuture<Void> others = CompletableFuture.runAsync(() -> {
+			for (int i = 0; i < 1000; i++) {
+				String other = "other-" + i;
+				registry.resolve(other, name -> "sid");
+				registry.remove(other);
+			}
+		});
+
+		assertThat(others).succeedsWithin(Duration.ofSeconds(5));
+		answered.countDown();
+		slow.join();
+		assertThat(registry.find("slow")).isNotNull();
+	}
+
+	@Test
+	void aNameWhoseFirstOpenFailedIsOpenedByTheNextCaller() {
+		assertThatThrownBy(() -> registry.resolve("retried", name -> {
+			throw new IllegalStateException("agent said no");
+		})).hasMessage("agent said no");
+
+		assertThat(registry.resolve("retried", name -> "sid-2").sessionId()).isEqualTo("sid-2");
 	}
 
 	@Test

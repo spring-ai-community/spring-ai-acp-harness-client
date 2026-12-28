@@ -433,6 +433,32 @@ class McpWireTests extends WireTestSupport {
 		}
 	}
 
+	/** Loading, resuming and forking hand the servers over too, and can fail to. */
+	@Test
+	void anMcpServerTheAgentCouldNotLoadFailsALoadedSessionToo() throws java.io.IOException {
+		java.nio.file.Path logs = java.nio.file.Files.createDirectories(workspace.resolve("logs"));
+		java.nio.file.Files.writeString(logs.resolve("agent.log"), "FAILED finops-mcp refused the connection\n");
+		McpServerSpec server = new McpServerSpec.Http("finops-mcp",
+				java.net.URI.create("https://tools.example.com/mcp"), Map.of());
+		AcpHarnessSettings settings = settings().mcpServers(List.of(server))
+			.mcp(new org.springaicommunity.acp.harness.config.McpSettings(
+					org.springaicommunity.acp.harness.config.McpSettings.OnServerFailure.FAIL, Duration.ofSeconds(2)))
+			.build();
+
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.sessionOperations("load", "close")
+			.storedSessions("stored-1")
+			.build();
+				org.springaicommunity.acp.harness.process.AcpHarnessLogWatcher watcher = watcher(logs);
+				AcpHarnessClient client = connect(agent, settings, watcher)) {
+
+			assertThatThrownBy(() -> client.sessions().load("s", "stored-1")).hasMessageContaining("finops-mcp");
+
+			assertThat(client.session("s")).isNull();
+			assertThat(agent.methods()).contains("session/load", "session/close");
+		}
+	}
+
 	@Test
 	void aFailureAboutSomeOtherServerDoesNotFailThisSession() throws java.io.IOException {
 		java.nio.file.Path logs = java.nio.file.Files.createDirectories(workspace.resolve("logs"));

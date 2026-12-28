@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -33,9 +35,16 @@ public final class SessionRegistry {
 	private final Map<String, AcpHarnessSession> sessions = new ConcurrentHashMap<>();
 
 	/**
+	 * One lock per name being opened, there only while someone holds or waits for it. Not
+	 * the map's own per-key lock: opening waits for the agent, and a map that is locked
+	 * meanwhile also blocks other names that hash close to it.
+	 */
+	private final Map<String, NameLock> locks = new ConcurrentHashMap<>();
+
+	/**
 	 * Returns the session for {@code name}, creating it through {@code factory} only if
 	 * this registry has never seen the name.
-	 * @param factory called at most once per name, under the map's per-key lock
+	 * @param factory called at most once per name, with only that name locked
 	 */
 	public AcpHarnessSession resolve(String name, Function<String, String> factory) {
 		return resolve(name, null, n -> new Opened(factory.apply(n), null));
@@ -52,17 +61,24 @@ public final class SessionRegistry {
 	 * user the first user's conversation, and with it MCP tools calling out under the
 	 * first user's credentials.
 	 * @param principal who the caller is acting for, or null for nobody
-	 * @param factory called at most once per name, under the map's per-key lock; must
+	 * @param factory called at most once per name, with only that name locked; must
 	 * release whatever it acquired if it throws
 	 * @throws SessionOwnershipException if the name is open for someone else
 	 */
 	public AcpHarnessSession resolve(String name, @Nullable SessionPrincipal principal,
 			Function<String, Opened> factory) {
 		Validation.requireName(name, "session name");
-		AcpHarnessSession session = sessions.computeIfAbsent(name, n -> {
-			Opened opened = factory.apply(n);
-			logger.debug("Created session '{}' as {}", n, opened.sessionId());
-			return new AcpHarnessSession(n, opened.sessionId(), principal, opened.release());
+		AcpHarnessSession known = sessions.get(name);
+		AcpHarnessSession session = known != null ? known : locked(name, () -> {
+			AcpHarnessSession openedMeanwhile = sessions.get(name);
+			if (openedMeanwhile != null) {
+				return openedMeanwhile;
+			}
+			Opened opened = factory.apply(name);
+			logger.debug("Created session '{}' as {}", name, opened.sessionId());
+			AcpHarnessSession created = new AcpHarnessSession(name, opened.sessionId(), principal, opened.release());
+			sessions.put(name, created);
+			return created;
 		});
 		if (!session.belongsTo(principal)) {
 			throw new SessionOwnershipException(name);
@@ -102,7 +118,7 @@ public final class SessionRegistry {
 			@Nullable Runnable release) {
 		Validation.requireName(name, "session name");
 		AcpHarnessSession adopted = new AcpHarnessSession(name, sessionId, principal, release);
-		AcpHarnessSession existing = sessions.putIfAbsent(name, adopted);
+		AcpHarnessSession existing = locked(name, () -> sessions.putIfAbsent(name, adopted));
 		if (existing != null) {
 			adopted.release();
 			throw new IllegalStateException("Session '" + name + "' is already open as " + existing.sessionId()
@@ -110,6 +126,31 @@ public final class SessionRegistry {
 		}
 		logger.debug("Adopted session '{}' as {}", name, sessionId);
 		return adopted;
+	}
+
+	private <T extends @Nullable Object> T locked(String name, Supplier<T> action) {
+		NameLock held = locks.compute(name, (n, lock) -> {
+			NameLock taken = lock == null ? new NameLock() : lock;
+			taken.users++;
+			return taken;
+		});
+		held.lock.lock();
+		try {
+			return action.get();
+		}
+		finally {
+			held.lock.unlock();
+			locks.computeIfPresent(name, (n, lock) -> --lock.users == 0 ? null : lock);
+		}
+	}
+
+	private static final class NameLock {
+
+		private final ReentrantLock lock = new ReentrantLock();
+
+		/** Who holds the lock or waits for it. Changed only inside the map's compute. */
+		private int users;
+
 	}
 
 	/** The session open under {@code name}, or null. */
@@ -137,7 +178,8 @@ public final class SessionRegistry {
 	 * @return the session forgotten, or null if the name was not open
 	 */
 	public @Nullable AcpHarnessSession remove(String name) {
-		AcpHarnessSession removed = sessions.remove(name);
+		// Waits for a session being opened under this name, so it is not left behind.
+		AcpHarnessSession removed = locked(name, () -> sessions.remove(name));
 		if (removed != null) {
 			removed.release();
 		}

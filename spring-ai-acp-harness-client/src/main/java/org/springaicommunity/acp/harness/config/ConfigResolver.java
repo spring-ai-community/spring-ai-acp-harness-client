@@ -117,9 +117,40 @@ public final class ConfigResolver {
 	}
 
 	/**
+	 * Same, waiting for the outcome, and only when there is something to change.
+	 *
+	 * <p>
+	 * Re-sending the same three options before every turn would be wire traffic that
+	 * cannot change anything, so this skips the work when the request is the one already
+	 * applied. It does not skip when a turn carried per-request overrides, because then
+	 * the request genuinely differs from the session's current state and the agent has to
+	 * be told; nor on the turn after one, when an option nobody asks for any more has to
+	 * go back to what it was.
+	 */
+	public void applyIfChanged(AcpAsyncClient client, AcpHarnessSession session, AcpHarnessSettings settings) {
+		if (!isAlreadyRequested(session.configuration(), settings) || leavesBehind(session, settings)) {
+			apply(client, session, settings).block(settings.timeout());
+		}
+	}
+
+	private static boolean isAlreadyRequested(SessionConfiguration applied, AcpHarnessSettings settings) {
+		return same(applied.of(PortableOption.MODEL).requested(), settings.model())
+				&& same(applied.of(PortableOption.PROVIDER).requested(), settings.provider().id())
+				&& same(applied.of(PortableOption.MODE).requested(), settings.mode());
+	}
+
+	private static boolean same(@Nullable String applied, @Nullable String requested) {
+		return Objects.equals(blankToNull(applied), blankToNull(requested));
+	}
+
+	private static @Nullable String blankToNull(@Nullable String value) {
+		return value == null || value.isBlank() ? null : value;
+	}
+
+	/**
 	 * Whether an earlier call set an option that {@code settings} does not ask for.
 	 */
-	public static boolean leavesBehind(AcpHarnessSession session, AcpHarnessSettings settings) {
+	static boolean leavesBehind(AcpHarnessSession session, AcpHarnessSettings settings) {
 		return session.originals().stream().anyMatch(original -> {
 			String requested = switch (original.option()) {
 				case PROVIDER -> settings.provider().id();

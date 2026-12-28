@@ -24,7 +24,6 @@ import org.springaicommunity.acp.harness.protocol.AcpProtocol;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.Executables;
-import org.springaicommunity.acp.harness.session.SessionRegistry;
 import org.springaicommunity.acp.harness.skill.SkillInstaller;
 import org.springaicommunity.acp.harness.transport.SupervisedWebSocketTransport;
 import org.springaicommunity.acp.harness.transport.UnadvertisedOperationsTransport;
@@ -349,12 +348,9 @@ public final class AcpHarnessClientFactory {
 		}
 
 		Liveness liveness = launched.liveness();
-		DefaultAcpHarnessClient client = new DefaultAcpHarnessClient(acp, runtime, settings, new SessionRegistry(),
-				router, handshake.initialized(), handshake.protocolVersion(), observations,
-				liveness.knowable() ? liveness.alive() : null, release);
-		client.watch(launched.watcher());
-		client.permissions(permissions);
-		return client;
+		return new DefaultAcpHarnessClient(new AgentConnection(acp, runtime, settings, router, handshake.initialized(),
+				handshake.protocolVersion(), observations, permissions, launched.watcher(),
+				liveness.knowable() ? liveness.alive() : null, release));
 	}
 
 	private static AcpClientTransport completed(AcpClientTransport transport, AcpHarnessRuntime runtime) {

@@ -1,22 +1,17 @@
 package org.springaicommunity.acp.harness.session;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
-import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.Validation;
-import org.springaicommunity.acp.harness.mcp.McpAccess;
 
+import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
 /**
@@ -38,47 +33,23 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	 */
 	private static final int MAX_PAGES = 100;
 
-	private final com.agentclientprotocol.sdk.client.AcpAsyncClient acp;
+	private final AcpAsyncClient acp;
 
 	private final String runtimeId;
 
 	private final AcpHarnessSettings settings;
 
-	private final AcpSchema.@Nullable AgentCapabilities capabilities;
-
 	private final SessionRegistry registry;
 
-	/** Applies the negotiated tier to a session this class has just bound. */
-	private final BiConsumer<AcpHarnessSession, AcpHarnessSettings> configure;
+	private final SessionLifecycle lifecycle;
 
-	/**
-	 * Routes the re-declared MCP servers through the proxy, exactly as a new session's
-	 * are.
-	 */
-	private final McpAccess mcpAccess;
-
-	/**
-	 * With an {@link McpAccess} of its own, which nothing closes: fine without a
-	 * credentials provider, when it never starts a proxy, and meant for tests. A client
-	 * passes the one it owns.
-	 */
-	public DefaultAcpHarnessSessions(com.agentclientprotocol.sdk.client.AcpAsyncClient acp, String runtimeId,
-			AcpHarnessSettings settings, AcpSchema.@Nullable AgentCapabilities capabilities, SessionRegistry registry,
-			Consumer<AcpHarnessSession> configure) {
-		this(acp, runtimeId, settings, capabilities, registry, (session, effective) -> configure.accept(session),
-				new McpAccess(settings.mcp().credentials(), settings.timeout()));
-	}
-
-	public DefaultAcpHarnessSessions(com.agentclientprotocol.sdk.client.AcpAsyncClient acp, String runtimeId,
-			AcpHarnessSettings settings, AcpSchema.@Nullable AgentCapabilities capabilities, SessionRegistry registry,
-			BiConsumer<AcpHarnessSession, AcpHarnessSettings> configure, McpAccess mcpAccess) {
-		this.mcpAccess = mcpAccess;
+	public DefaultAcpHarnessSessions(AcpAsyncClient acp, String runtimeId, AcpHarnessSettings settings,
+			SessionRegistry registry, SessionLifecycle lifecycle) {
 		this.acp = acp;
 		this.runtimeId = runtimeId;
 		this.settings = settings;
-		this.capabilities = capabilities;
 		this.registry = registry;
-		this.configure = configure;
+		this.lifecycle = lifecycle;
 	}
 
 	@Override
@@ -128,13 +99,15 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 	@Override
 	public AcpHarnessSession load(String name, String sessionId, @Nullable SessionPrincipal principal) {
 		require(Operation.LOAD);
-		return attach(name, sessionId, Operation.LOAD, principal);
+		Validation.requireText(sessionId, "session id");
+		return lifecycle.load(name, sessionId, principal);
 	}
 
 	@Override
 	public AcpHarnessSession resume(String name, String sessionId, @Nullable SessionPrincipal principal) {
 		require(Operation.RESUME);
-		return attach(name, sessionId, Operation.RESUME, principal);
+		Validation.requireText(sessionId, "session id");
+		return lifecycle.resume(name, sessionId, principal);
 	}
 
 	@Override
@@ -142,192 +115,31 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 		return fork(source, name, currentPrincipal());
 	}
 
-	/**
-	 * Unlike {@link #attach}, the registration cannot come first: the id is the agent's
-	 * to issue. The name is checked before the call all the same, so the ordinary mistake
-	 * costs no fork, and a fork that cannot be kept is deleted rather than closed, or its
-	 * copy of the conversation would stay stored under an id nobody was told.
-	 */
 	@Override
 	public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
 			AcpHarnessOptions options) {
 		require(Operation.FORK);
-		Validation.requireName(name, "session name");
 		AcpHarnessSession original = registry.find(source);
 		if (original == null) {
 			throw new IllegalStateException("Session '" + source + "' is not open, so it cannot be forked");
 		}
-		if (!original.belongsTo(principal)) {
-			throw new SessionOwnershipException(source);
-		}
-		if (registry.knows(name)) {
-			throw new IllegalStateException("Session '" + name + "' is already open; choose another name for the fork");
-		}
-		McpAccess.Grant grant = mcpAccess.grant(principal, settings.mcpServers());
-		AcpSchema.ForkSessionResponse response;
-		try {
-			response = sendFork(original.sessionId(), mcpServers(grant, "a fork"));
-		}
-		catch (RuntimeException ex) {
-			grant.close();
-			throw ex;
-		}
-		try {
-			AcpHarnessSession fork = registry.adopt(name, response.sessionId(), principal, grant::close);
-			fork.advertised(AdvertisedSessionConfig.of(response.configOptions(), response.modes()));
-			// The copy starts in whatever mode the source's last turn asked for, and has
-			// the same way back.
-			fork.originals(original.originals());
-			configure.accept(fork, settings.merge(options));
-			logger.debug("Forked session '{}' into '{}' as {}", source, name, response.sessionId());
-			return fork;
-		}
-		catch (RuntimeException ex) {
-			discard(response.sessionId());
-			throw ex;
-		}
-	}
-
-	private AcpSchema.ForkSessionResponse sendFork(String sessionId, List<AcpSchema.McpServer> servers) {
-		AcpSchema.ForkSessionResponse response = acp
-			.forkSession(new AcpSchema.ForkSessionRequest(sessionId, settings.workspace().toString(), servers))
-			.block(settings.timeout());
-		if (response == null || response.sessionId() == null) {
-			throw new AcpHarnessClientException(
-					"Agent '" + runtimeId + "' did not answer session/fork for " + sessionId);
-		}
-		return response;
-	}
-
-	/** Removes a session nobody was given, by whichever method the agent has. */
-	private void discard(String sessionId) {
-		forget(sessionId);
-		try {
-			if (supports(Operation.DELETE)) {
-				acp.deleteSession(new AcpSchema.DeleteSessionRequest(sessionId)).block(Duration.ofSeconds(5));
-			}
-			else if (supports(Operation.CLOSE)) {
-				acp.closeSession(new AcpSchema.CloseSessionRequest(sessionId)).block(Duration.ofSeconds(5));
-			}
-		}
-		catch (RuntimeException ex) {
-			logger.debug("Could not remove session {} from the agent", sessionId, ex);
-		}
+		return lifecycle.fork(original, name, principal, settings.merge(options));
 	}
 
 	private @Nullable SessionPrincipal currentPrincipal() {
 		return settings.mcp().principals().current();
 	}
 
-	/**
-	 * Binds an agent-side session to a local name.
-	 *
-	 * <p>
-	 * The registration comes first and is undone if the call fails, so a failed load
-	 * cannot leave a name pointing at a session this client never attached to. Once the
-	 * agent has attached the session, undoing means closing it there too: a session the
-	 * caller was told does not exist must not stay loaded on the agent, where it would
-	 * count against its capacity until the process ends.
-	 */
-	private AcpHarnessSession attach(String name, String sessionId, Operation operation,
-			@Nullable SessionPrincipal principal) {
-		Validation.requireText(sessionId, "session id");
-		McpAccess.Grant grant = mcpAccess.grant(principal, settings.mcpServers());
-		AcpHarnessSession session = registry.adopt(name, sessionId, principal, grant::close);
-		boolean attached = false;
-		try {
-			List<AcpSchema.McpServer> servers = mcpServers(grant, "re-attach");
-			AdvertisedSessionConfig advertised = operation == Operation.LOAD ? sendLoad(sessionId, servers)
-					: sendResume(sessionId, servers);
-			attached = true;
-			session.advertised(advertised);
-			configure.accept(session, settings);
-			logger.debug("Bound session '{}' to {} via {}", name, sessionId, operation.method());
-			return session;
-		}
-		catch (RuntimeException ex) {
-			if (attached) {
-				close(name);
-			}
-			else {
-				registry.remove(name);
-			}
-			throw ex;
-		}
-	}
-
-	private AdvertisedSessionConfig sendLoad(String sessionId, List<AcpSchema.McpServer> servers) {
-		AcpSchema.LoadSessionResponse response = acp
-			.loadSession(new AcpSchema.LoadSessionRequest(sessionId, settings.workspace().toString(), servers))
-			.block(settings.timeout());
-		if (response == null) {
-			throw new AcpHarnessClientException(
-					"Agent '" + runtimeId + "' did not answer session/load for " + sessionId);
-		}
-		return AdvertisedSessionConfig.of(response.configOptions(), response.modes());
-	}
-
-	private AdvertisedSessionConfig sendResume(String sessionId, List<AcpSchema.McpServer> servers) {
-		AcpSchema.ResumeSessionResponse response = acp
-			.resumeSession(new AcpSchema.ResumeSessionRequest(sessionId, settings.workspace().toString(), servers))
-			.block(settings.timeout());
-		if (response == null) {
-			throw new AcpHarnessClientException(
-					"Agent '" + runtimeId + "' did not answer session/resume for " + sessionId);
-		}
-		return AdvertisedSessionConfig.of(response.configOptions(), response.modes());
-	}
-
-	/**
-	 * The MCP servers to re-declare on this attach, named in the log on the way past.
-	 *
-	 * <p>
-	 * {@code session/load}, {@code session/resume} and {@code session/fork} carry them
-	 * exactly as {@code session/new} does, and fail to connect just as silently; see the
-	 * note on {@code DefaultAcpHarnessClient}. Logged as configured, since a proxy URL
-	 * would tell the reader nothing about what was asked for.
-	 */
-	private List<AcpSchema.McpServer> mcpServers(McpAccess.Grant grant, String occasion) {
-		List<String> handed = McpAccess.describeHanded(settings.mcpServers(), grant);
-		if (!handed.isEmpty() && logger.isInfoEnabled()) {
-			logger.info("Handing {} MCP server(s) to the agent on {}: {}. The agent does not report "
-					+ "back whether it connected to them.", handed.size(), occasion, handed);
-		}
-		return grant.servers().stream().map(m -> m.toAcp()).toList();
-	}
-
 	@Override
 	public void delete(String sessionId) {
 		require(Operation.DELETE);
 		Validation.requireText(sessionId, "session id");
-		// A deleted session that is still bound here would be a name pointing at nothing.
-		forget(sessionId);
-		acp.deleteSession(new AcpSchema.DeleteSessionRequest(sessionId)).block(settings.timeout());
-	}
-
-	private void forget(String sessionId) {
-		registry.all()
-			.stream()
-			.filter(s -> sessionId.equals(s.sessionId()))
-			.map(AcpHarnessSession::name)
-			.forEach(registry::remove);
+		lifecycle.delete(sessionId);
 	}
 
 	@Override
 	public void close(String name) {
-		AcpHarnessSession session = registry.remove(name);
-		if (session == null) {
-			return;
-		}
-		if (!supports(Operation.CLOSE)) {
-			return;
-		}
-		try {
-			acp.closeSession(new AcpSchema.CloseSessionRequest(session.sessionId())).block(Duration.ofSeconds(5));
-		}
-		catch (RuntimeException ex) {
-			logger.debug("Could not close session {} on the agent", session.sessionId(), ex);
-		}
+		lifecycle.close(name);
 	}
 
 	@Override
@@ -342,26 +154,7 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 
 	@Override
 	public boolean supports(Operation operation) {
-		if (capabilities == null) {
-			return false;
-		}
-		if (operation == Operation.LOAD) {
-			return Boolean.TRUE.equals(capabilities.loadSession());
-		}
-		AcpSchema.SessionCapabilities session = capabilities.sessionCapabilities();
-		if (session == null) {
-			return false;
-		}
-		// ACP signals these by presence: a non-null member means the method exists,
-		// whatever it holds.
-		return switch (operation) {
-			case LIST -> session.list() != null;
-			case RESUME -> session.resume() != null;
-			case DELETE -> session.delete() != null;
-			case CLOSE -> session.close() != null;
-			case FORK -> session.fork() != null;
-			case LOAD -> false;
-		};
+		return lifecycle.supports(operation);
 	}
 
 	private void require(Operation operation) {

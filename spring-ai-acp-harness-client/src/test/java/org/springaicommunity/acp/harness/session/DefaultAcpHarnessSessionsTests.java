@@ -4,11 +4,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.mcp.McpAccess;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
@@ -38,9 +40,17 @@ class DefaultAcpHarnessSessionsTests {
 	private final SessionRegistry registry = new SessionRegistry();
 
 	private DefaultAcpHarnessSessions sessions(AcpSchema.AgentCapabilities capabilities) {
-		return new DefaultAcpHarnessSessions(acp, "fake", AcpHarnessSettings.builder("fake", workspace).build(),
-				capabilities, registry, session -> {
-				});
+		return sessions(capabilities, session -> {
+		});
+	}
+
+	private DefaultAcpHarnessSessions sessions(AcpSchema.AgentCapabilities capabilities,
+			Consumer<AcpHarnessSession> configure) {
+		AcpHarnessSettings settings = AcpHarnessSettings.builder("fake", workspace).build();
+		SessionLifecycle lifecycle = new SessionLifecycle(acp, "fake", settings, capabilities, registry,
+				new McpAccess(null, settings.timeout()), SessionLifecycle.McpFailures.UNKNOWN,
+				(session, effective) -> configure.accept(session));
+		return new DefaultAcpHarnessSessions(acp, "fake", settings, registry, lifecycle);
 	}
 
 	private static AcpSchema.AgentCapabilities capabilities(boolean load, AcpSchema.SessionCapabilities session) {
@@ -171,11 +181,11 @@ class DefaultAcpHarnessSessionsTests {
 		verify(acp).closeSession(any());
 	}
 
-	private DefaultAcpHarnessSessions forking(java.util.function.Consumer<AcpHarnessSession> configure) {
-		return new DefaultAcpHarnessSessions(acp, "fake", AcpHarnessSettings.builder("fake", workspace).build(),
+	private DefaultAcpHarnessSessions forking(Consumer<AcpHarnessSession> configure) {
+		return sessions(
 				capabilities(false,
 						new AcpSchema.SessionCapabilities(null, Boolean.TRUE, null, Boolean.TRUE, null, Boolean.TRUE)),
-				registry, configure);
+				configure);
 	}
 
 	private void forksAs(String sessionId) {

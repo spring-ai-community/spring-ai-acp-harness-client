@@ -2,14 +2,8 @@ package org.springaicommunity.acp.harness.turn;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
@@ -18,11 +12,9 @@ import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
-import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.FluxSink;
 import reactor.core.publisher.Mono;
-import reactor.core.publisher.Sinks;
 
 /**
  * Runs one prompt turn and publishes it as a {@link Flux} of {@link AcpHarnessEvent}.
@@ -52,8 +44,6 @@ import reactor.core.publisher.Sinks;
  */
 public final class AcpHarnessTurn {
 
-	private static final Logger logger = LoggerFactory.getLogger(AcpHarnessTurn.class);
-
 	/**
 	 * How long a cancelled turn waits for the agent to answer its prompt before handing
 	 * the session on anyway. Measured: goose 1.57, OpenCode 1.19 and codex-acp 2.5 all
@@ -61,71 +51,60 @@ public final class AcpHarnessTurn {
 	 */
 	static final Duration CANCEL_GRACE = Duration.ofSeconds(5);
 
-	private final AcpAsyncClient client;
+	private final Context context;
 
-	private final SessionUpdateRouter router;
-
-	private final AcpHarnessObservations observations;
-
-	private final PlanTool planTool;
-
-	private final PendingPermissions permissions;
-
-	private final Subagents subagents;
-
-	private final Duration cancelGrace;
-
-	private AcpHarnessTurn(AcpAsyncClient client, SessionUpdateRouter router,
-			@Nullable AcpHarnessObservations observations, @Nullable PlanTool planTool,
-			@Nullable PendingPermissions permissions, @Nullable Subagents subagents, Duration cancelGrace) {
-		this.client = client;
-		this.router = router;
-		this.observations = observations == null ? AcpHarnessObservations.NONE : observations;
-		this.planTool = planTool == null ? PlanTool.NONE : planTool;
-		this.permissions = permissions == null ? new PendingPermissions() : permissions;
-		this.subagents = subagents == null ? Subagents.NONE : subagents;
-		this.cancelGrace = cancelGrace;
+	private AcpHarnessTurn(Context context) {
+		this.context = context;
 	}
 
+	public static AcpHarnessTurn on(Context context) {
+		return new AcpHarnessTurn(context);
+	}
+
+	/** On a connection with nothing but the defaults of {@link Context#of}. */
 	public static AcpHarnessTurn on(AcpAsyncClient client, SessionUpdateRouter router) {
-		return new AcpHarnessTurn(client, router, AcpHarnessObservations.NONE, PlanTool.NONE, null, null, CANCEL_GRACE);
-	}
-
-	/** Same, reporting what the turn does to {@code observations}. */
-	public static AcpHarnessTurn on(AcpAsyncClient client, SessionUpdateRouter router,
-			AcpHarnessObservations observations) {
-		return new AcpHarnessTurn(client, router, observations, PlanTool.NONE, null, null, CANCEL_GRACE);
+		return on(Context.of(client, router));
 	}
 
 	/**
-	 * Same, reporting the tool calls {@code planTool} recognises as the agent's plan.
+	 * What every turn on one connection shares.
+	 *
+	 * @param observations told what each turn does
+	 * @param planTool recognises the tool calls that are the agent's plan
+	 * @param subagents recognises the chunks to leave out of the answer
+	 * @param permissions the connection's open permission requests, of which a turn that
+	 * ends early withdraws its session's, as ACP requires
+	 * @param cancelGrace how long to wait for a cancelled prompt's answer
 	 */
-	public static AcpHarnessTurn on(AcpAsyncClient client, SessionUpdateRouter router,
-			AcpHarnessObservations observations, PlanTool planTool) {
-		return new AcpHarnessTurn(client, router, observations, planTool, null, null, CANCEL_GRACE);
-	}
+	public record Context(AcpAsyncClient client, SessionUpdateRouter router, AcpHarnessObservations observations,
+			PlanTool planTool, Subagents subagents, PendingPermissions permissions, Duration cancelGrace) {
 
-	/**
-	 * Same, withdrawing the session's pending permission requests from
-	 * {@code permissions} when the turn is cancelled, as ACP requires.
-	 */
-	public static AcpHarnessTurn on(AcpAsyncClient client, SessionUpdateRouter router,
-			AcpHarnessObservations observations, PlanTool planTool, PendingPermissions permissions) {
-		return new AcpHarnessTurn(client, router, observations, planTool, permissions, null, CANCEL_GRACE);
-	}
+		/** Observing nothing, recognising nothing, with no permission requests. */
+		public static Context of(AcpAsyncClient client, SessionUpdateRouter router) {
+			return new Context(client, router, AcpHarnessObservations.NONE, PlanTool.NONE, Subagents.NONE,
+					new PendingPermissions(), CANCEL_GRACE);
+		}
 
-	/**
-	 * Same, leaving out of the answer the chunks {@code subagents} says a subagent wrote.
-	 */
-	public static AcpHarnessTurn on(AcpAsyncClient client, SessionUpdateRouter router,
-			AcpHarnessObservations observations, PlanTool planTool, PendingPermissions permissions,
-			Subagents subagents) {
-		return new AcpHarnessTurn(client, router, observations, planTool, permissions, subagents, CANCEL_GRACE);
-	}
+		public Context withObservations(AcpHarnessObservations observations) {
+			return new Context(client, router, observations, planTool, subagents, permissions, cancelGrace);
+		}
 
-	/** This turn, waiting {@code grace} for a cancelled prompt's answer. For tests. */
-	AcpHarnessTurn cancelGrace(Duration grace) {
-		return new AcpHarnessTurn(client, router, observations, planTool, permissions, subagents, grace);
+		public Context withPlanTool(PlanTool planTool) {
+			return new Context(client, router, observations, planTool, subagents, permissions, cancelGrace);
+		}
+
+		public Context withSubagents(Subagents subagents) {
+			return new Context(client, router, observations, planTool, subagents, permissions, cancelGrace);
+		}
+
+		public Context withPermissions(PendingPermissions permissions) {
+			return new Context(client, router, observations, planTool, subagents, permissions, cancelGrace);
+		}
+
+		Context withCancelGrace(Duration cancelGrace) {
+			return new Context(client, router, observations, planTool, subagents, permissions, cancelGrace);
+		}
+
 	}
 
 	/**
@@ -189,220 +168,11 @@ public final class AcpHarnessTurn {
 	 * — are things a turn does not know and its client does.
 	 */
 	public Flux<AcpHarnessEvent> prompt(AcpHarnessSession session, List<AcpSchema.ContentBlock> content,
-			Duration timeout, AcpHarnessObservations.@Nullable TurnContext context) {
-		return Flux.create(sink -> start(sink, session, content, timeout, context), FluxSink.OverflowStrategy.BUFFER);
-	}
-
-	private void start(FluxSink<AcpHarnessEvent> sink, AcpHarnessSession session, List<AcpSchema.ContentBlock> content,
-			Duration timeout, AcpHarnessObservations.@Nullable TurnContext context) {
-		String sessionId = session.sessionId();
-		AcpHarnessObservations.TurnRecording recording = observations.turnStarted(context == null
-				? new AcpHarnessObservations.TurnContext("unknown", session.name(), null, false) : context);
-
-		// Guards the terminal contract. Both channels race to finish the turn; the first
-		// one wins and the other becomes a no-op.
-		AtomicBoolean finished = new AtomicBoolean();
-		// Distinguishes "the consumer walked away" from "the turn ended on its own", so
-		// onDispose sends session/cancel in the former case only. A timeout sends its
-		// own.
-		AtomicBoolean cancelledByConsumer = new AtomicBoolean();
-		// Set once session/cancel is sent: the agent is only winding down from then on,
-		// and nothing it sends is this turn's to report.
-		AtomicBoolean cancelling = new AtomicBoolean();
-		// The runtime's view of this turn's updates: its plan tool, its subagents.
-		UpdateMapping mapping = new UpdateMapping(planTool, subagents);
-
-		Consumer<AcpSchema.SessionUpdate> listener = update -> {
-			if (cancelling.get()) {
-				logger.trace("Session {} is winding down a cancelled turn; dropping update", sessionId);
-				return;
-			}
-			AcpHarnessEvent event = mapping.map(update);
-			if (event != null) {
-				record(recording, event);
-				sink.next(event);
-			}
-		};
-		try {
-			router.register(sessionId, listener);
-		}
-		catch (RuntimeException ex) {
-			// Not unregistered here: the registration that exists belongs to another
-			// turn. The permit is the caller's, acquired for this turn, so it goes back.
-			recording.failed("registration", ex);
-			session.endTurn();
-			sink.next(new AcpHarnessEvent.Failed(ex));
-			sink.complete();
-			return;
-		}
-
-		// Hands the session to the next turn: out of the router first, so that turn's
-		// register finds it free, then the permit. Once, whichever path gets here first.
-		AtomicBoolean released = new AtomicBoolean();
-		Runnable release = () -> {
-			if (released.compareAndSet(false, true)) {
-				router.unregister(sessionId, listener);
-				// Answers anything still pending — an agent that answered its prompt
-				// with a question open, or died with one — and lets the next turn's be
-				// asked.
-				permissions.withdraw(sessionId);
-				permissions.reopen(sessionId);
-				session.endTurn();
-			}
-		};
-
-		// The agent's answer, kept apart from the turn's view of it: the timeout below
-		// gives up on the answer without cancelling the request, so a timed-out turn can
-		// still wait for the agent to finish.
-		Sinks.One<AcpSchema.PromptResponse> answer = Sinks.one();
-		Disposable remote = client.prompt(new AcpSchema.PromptRequest(sessionId, content))
-			.subscribe(answer::tryEmitValue, answer::tryEmitError, answer::tryEmitEmpty);
-
-		Runnable cancel = () -> {
-			if (cancelling.compareAndSet(false, true)) {
-				cancelRemoteTurn(sessionId);
-				permissions.withdraw(sessionId);
-				releaseWhenSettled(sessionId, answer, remote, release);
-			}
-		};
-
-		Disposable outcome = answer.asMono()
-			.switchIfEmpty(Mono.error(() -> new IllegalStateException("The agent answered the prompt with nothing")))
-			.timeout(timeout)
-			.subscribe(response -> finish(sink, finished, recording,
-					new AcpHarnessEvent.Completed(response.stopReason()), release), error -> {
-						if (error instanceof TimeoutException) {
-							// The agent is still working on a prompt whose result nobody
-							// will receive.
-							cancel.run();
-							finish(sink, finished, recording, new AcpHarnessEvent.Failed(error), null);
-						}
-						else {
-							finish(sink, finished, recording, new AcpHarnessEvent.Failed(error), release);
-						}
-					});
-
-		sink.onCancel(() -> cancelledByConsumer.set(true));
-
-		// onDispose covers every exit: completion, error, and cancellation.
-		sink.onDispose(() -> {
-			outcome.dispose();
-			if (cancelledByConsumer.get() && finished.compareAndSet(false, true)) {
-				// The consumer is gone, so no terminal event can be delivered to it — but
-				// something is still counting, and a turn that vanished from the metrics
-				// would be the one worth knowing about.
-				recording.failed("cancelled", null);
-				cancel.run();
-			}
-		});
-	}
-
-	/**
-	 * Releases the session once the agent has answered a cancelled prompt, or once
-	 * {@link #cancelGrace} has passed without an answer.
-	 *
-	 * <p>
-	 * The answer is the agent's own statement that it has stopped: ACP requires every
-	 * update for the cancelled turn to come before it, and the SDK hands each one to the
-	 * router before it completes the prompt, so nothing of this turn can reach the next.
-	 * An agent that never answers is given up on, and its request is withdrawn — which in
-	 * acp-core 0.80.0 also sends {@code $/cancel_request} and forgets the request — so it
-	 * cannot hold the session for good.
-	 */
-	private void releaseWhenSettled(String sessionId, Sinks.One<AcpSchema.PromptResponse> answer, Disposable remote,
-			Runnable release) {
-		answer.asMono().timeout(cancelGrace).subscribe(response -> release.run(), error -> {
-			if (error instanceof TimeoutException) {
-				logger.debug("Session {} did not answer its cancelled prompt within {}; handing it on", sessionId,
-						cancelGrace);
-				remote.dispose();
-			}
-			release.run();
-		}, release);
-	}
-
-	/**
-	 * Emits the turn's one terminal event, after handing the session on when
-	 * {@code release} is given.
-	 *
-	 * <p>
-	 * The order of those two is load-bearing, and getting it wrong is a race that only
-	 * shows up under a fast agent. {@code FluxCreate} runs the downstream's
-	 * {@code onComplete} before it runs the sink's {@code onDispose} — so a caller
-	 * blocking on this turn is released, and can start the next one, while the
-	 * registration for this turn is still in the router. The next turn's {@code register}
-	 * then finds the session occupied and fails with "already has an active turn", for a
-	 * turn that had finished. Releasing before the sink completes closes that window.
-	 *
-	 * <p>
-	 * Nothing is lost by releasing first: an update arriving after the turn's stop reason
-	 * does not belong to this turn. A timed-out turn passes no {@code release}: the agent
-	 * has not stopped, and the session is released when it has.
-	 */
-	private void finish(FluxSink<AcpHarnessEvent> sink, AtomicBoolean finished,
-			AcpHarnessObservations.TurnRecording recording, AcpHarnessEvent terminal, @Nullable Runnable release) {
-		if (!finished.compareAndSet(false, true)) {
-			return;
-		}
-		if (release != null) {
-			release.run();
-		}
-		if (terminal instanceof AcpHarnessEvent.Failed failed) {
-			logger.debug("Turn failed", failed.cause());
-			recording.failed(reasonOf(failed.cause()), failed.cause());
-		}
-		else if (terminal instanceof AcpHarnessEvent.Completed completed) {
-			recording.completed(completed.reason() == null ? null : tagOf(completed.reason().value()));
-		}
-		sink.next(terminal);
-		sink.complete();
-	}
-
-	/**
-	 * Feeds the recording everything it counts, leaving the events themselves untouched.
-	 */
-	private static void record(AcpHarnessObservations.TurnRecording recording, AcpHarnessEvent event) {
-		switch (event) {
-			case AcpHarnessEvent.ToolCallStarted started -> recording.toolCallStarted(started.id(), started.title(),
-					started.kind() == null ? null : started.kind().name(), tagOf(started.status().value()));
-			case AcpHarnessEvent.ToolCallUpdated updated -> recording.toolCallUpdated(updated.id(),
-					updated.status() == null ? null : tagOf(updated.status().value()));
-			case AcpHarnessEvent.UsageUpdated usage ->
-				recording.usage(usage.contextUsed(), usage.contextSize(), usage.costAmount(), usage.costCurrency());
-			default -> {
-			}
-		}
-	}
-
-	/**
-	 * A stop reason or tool call status as an observation tag: its wire value in upper
-	 * case, the form these tags took while acp-core modelled them as enums
-	 * ({@code end_turn} is {@code END_TURN}), so dashboards built on them keep working.
-	 */
-	private static String tagOf(String wireValue) {
-		return wireValue.toUpperCase(Locale.ROOT);
-	}
-
-	/**
-	 * A low-cardinality name for why a turn failed.
-	 *
-	 * <p>
-	 * An exception message names a session id, a model or a path, and a tag that carries
-	 * one turns a counter into a leak. The class name is the fact worth grouping by.
-	 */
-	private static String reasonOf(@Nullable Throwable cause) {
-		return cause == null ? "unknown" : cause.getClass().getSimpleName();
-	}
-
-	/**
-	 * Tells the agent to stop work nobody is listening to any more: the consumer walked
-	 * away, or the turn timed out. Fire-and-forget by necessity — the turn is already
-	 * over for the consumer, so there is nobody left to report an error to — but it must
-	 * be sent, or the agent keeps burning tokens.
-	 */
-	private void cancelRemoteTurn(String sessionId) {
-		client.cancel(new AcpSchema.CancelNotification(sessionId))
-			.subscribe(null, ex -> logger.debug("Failed to cancel session {}", sessionId, ex));
+			Duration timeout, AcpHarnessObservations.@Nullable TurnContext observed) {
+		return Flux.create(sink -> new RunningTurn(context, session, sink, context.observations()
+			.turnStarted(observed == null
+					? new AcpHarnessObservations.TurnContext("unknown", session.name(), null, false) : observed))
+			.start(content, timeout), FluxSink.OverflowStrategy.BUFFER);
 	}
 
 }
