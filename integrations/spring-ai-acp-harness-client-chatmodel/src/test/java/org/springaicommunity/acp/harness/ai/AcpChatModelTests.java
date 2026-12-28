@@ -1,9 +1,7 @@
 package org.springaicommunity.acp.harness.ai;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,14 +11,11 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.test.FakeAcpHarnessClient;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
-import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +51,7 @@ class AcpChatModelTests {
 
 		assertThat(response.getResult().getOutput().getText()).isEqualTo("the answer");
 		assertThat(response.getResult().getMetadata().getFinishReason()).isEqualTo("STOP");
-		assertThat(client.sent).isEqualTo("what is it");
+		assertThat(client.sent()).isEqualTo("what is it");
 	}
 
 	@Test
@@ -67,7 +62,7 @@ class AcpChatModelTests {
 		model.call(new Prompt(List.of(new SystemMessage("be brief"), new UserMessage("first"),
 				new AssistantMessage("first answer"), new UserMessage("second"))));
 
-		assertThat(client.sent).isEqualTo("""
+		assertThat(client.sent()).isEqualTo("""
 				[system]
 				be brief
 
@@ -77,7 +72,7 @@ class AcpChatModelTests {
 				first answer
 
 				second""");
-		assertThat(client.sessionName).isNull();
+		assertThat(client.sessionName()).isNull();
 	}
 
 	@Test
@@ -95,8 +90,8 @@ class AcpChatModelTests {
 				List.of(new UserMessage("first"), new AssistantMessage("first answer"), new UserMessage("second")),
 				AcpChatOptions.builder().session("review-123").build()));
 
-		assertThat(client.sent).isEqualTo("second");
-		assertThat(client.sessionName).isEqualTo("review-123");
+		assertThat(client.sent()).isEqualTo("second");
+		assertThat(client.sessionName()).isEqualTo("review-123");
 	}
 
 	@Test
@@ -107,7 +102,7 @@ class AcpChatModelTests {
 		model.call(new Prompt(List.of(new SystemMessage("be brief"), new UserMessage("first")),
 				AcpChatOptions.builder().session("review-123").build()));
 
-		assertThat(client.sent).contains("be brief").contains("first");
+		assertThat(client.sent()).contains("be brief").contains("first");
 	}
 
 	@Test
@@ -132,9 +127,9 @@ class AcpChatModelTests {
 					.timeout(java.time.Duration.ofMinutes(9))
 					.build()));
 
-		assertThat(client.options.model()).isEqualTo("gpt-5.4-mini");
-		assertThat(client.options.mode()).isEqualTo("plan");
-		assertThat(client.options.timeout()).isEqualTo(java.time.Duration.ofMinutes(9));
+		assertThat(client.options().model()).isEqualTo("gpt-5.4-mini");
+		assertThat(client.options().mode()).isEqualTo("plan");
+		assertThat(client.options().timeout()).isEqualTo(java.time.Duration.ofMinutes(9));
 	}
 
 	@Test
@@ -144,7 +139,7 @@ class AcpChatModelTests {
 
 		model.call(new Prompt("hello", ChatOptions.builder().model("gpt-5.4-mini").build()));
 
-		assertThat(client.options.model()).isEqualTo("gpt-5.4-mini");
+		assertThat(client.options().model()).isEqualTo("gpt-5.4-mini");
 	}
 
 	@Test
@@ -155,8 +150,8 @@ class AcpChatModelTests {
 
 		withDefaults.call(new Prompt("hello", AcpChatOptions.builder().model("per-call").build()));
 
-		assertThat(client.options.model()).isEqualTo("per-call");
-		assertThat(client.options.mode()).isEqualTo("plan");
+		assertThat(client.options().model()).isEqualTo("per-call");
+		assertThat(client.options().mode()).isEqualTo("plan");
 	}
 
 	@Test
@@ -169,7 +164,7 @@ class AcpChatModelTests {
 
 		model.call(new Prompt("hello", ChatOptions.builder().temperature(0.0).maxTokens(10).build()));
 
-		assertThat(client.sent).isEqualTo("hello");
+		assertThat(client.sent()).isEqualTo("hello");
 	}
 
 	@Test
@@ -234,128 +229,6 @@ class AcpChatModelTests {
 	private String finishReasonFor(AcpSchema.StopReason reason) {
 		client.streams(new AcpHarnessEvent.Completed(reason));
 		return model.stream(new Prompt("go")).blockLast().getResult().getMetadata().getFinishReason();
-	}
-
-	/**
-	 * Records what the model asked of the client, and replays whatever the test set up.
-	 */
-	private static final class FakeAcpHarnessClient implements AcpHarnessClient {
-
-		private String sent;
-
-		private String sessionName;
-
-		private AcpHarnessOptions options = AcpHarnessOptions.none();
-
-		private final AtomicReference<List<AcpHarnessEvent>> events = new AtomicReference<>(List.of());
-
-		private final java.util.Set<String> openSessions = new java.util.HashSet<>();
-
-		void reply(String text) {
-			streams(new AcpHarnessEvent.Text(text), new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
-		}
-
-		void streams(AcpHarnessEvent... events) {
-			this.events.set(List.of(events));
-		}
-
-		void hasSession(String name) {
-			openSessions.add(name);
-		}
-
-		@Override
-		public PromptSpec prompt() {
-			return new PromptSpec() {
-
-				@Override
-				public PromptSpec session(String name) {
-					sessionName = name;
-					return this;
-				}
-
-				@Override
-				public PromptSpec user(String text) {
-					sent = text;
-					return this;
-				}
-
-				@Override
-				public PromptSpec options(AcpHarnessOptions o) {
-					options = o;
-					return this;
-				}
-
-				@Override
-				public PromptSpec options(java.util.function.Consumer<AcpHarnessOptions.Builder> customizer) {
-					AcpHarnessOptions.Builder builder = AcpHarnessOptions.builder();
-					customizer.accept(builder);
-					return options(builder.build());
-				}
-
-				@Override
-				public AcpHarnessResponse call() {
-					List<AcpHarnessEvent> replayed = events.get();
-					String content = replayed.stream()
-						.filter(AcpHarnessEvent.Text.class::isInstance)
-						.map(AcpHarnessEvent.Text.class::cast)
-						.map(AcpHarnessEvent.Text::text)
-						.reduce("", String::concat);
-					AcpHarnessEvent.Completed completed = replayed.stream()
-						.filter(AcpHarnessEvent.Completed.class::isInstance)
-						.map(AcpHarnessEvent.Completed.class::cast)
-						.findFirst()
-						.orElse(new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
-					return new AcpHarnessResponse() {
-
-						@Override
-						public String content() {
-							return content;
-						}
-
-						@Override
-						public AcpHarnessEvent.Completed completion() {
-							return completed;
-						}
-					};
-				}
-
-				@Override
-				public AcpHarnessStream stream() {
-					return () -> Flux.fromIterable(events.get());
-				}
-			};
-		}
-
-		@Override
-		public String runtimeId() {
-			return "fake";
-		}
-
-		@Override
-		public org.springaicommunity.acp.harness.client.@Nullable AcpHarnessInfo harnessInfo() {
-			return null;
-		}
-
-		@Override
-		public org.springaicommunity.acp.harness.session.AcpHarnessSessions sessions() {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
-		public @Nullable AcpHarnessSession session(String name) {
-			return openSessions.contains(name)
-					? new org.springaicommunity.acp.harness.session.SessionRegistry().resolve(name, n -> "sid") : null;
-		}
-
-		@Override
-		public AcpHarnessSession openSession(String name) {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
-		public void close() {
-		}
-
 	}
 
 }
