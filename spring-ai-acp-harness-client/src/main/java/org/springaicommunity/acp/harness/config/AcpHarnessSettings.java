@@ -63,6 +63,9 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 		if (!Files.isDirectory(workspace)) {
 			throw new IllegalArgumentException("workspace '" + workspace + "' is not an existing directory");
 		}
+		// A blank property is one nobody set.
+		model = Validation.blankToNull(model);
+		mode = Validation.blankToNull(mode);
 		runtimeHome = runtimeHome == null ? defaultRuntimeHome(runtime) : runtimeHome.toAbsolutePath();
 		timeout = timeout == null ? DEFAULT_TIMEOUT : timeout;
 		if (timeout.isNegative() || timeout.isZero()) {
@@ -103,11 +106,6 @@ public record AcpHarnessSettings(String runtime, Path workspace, Path runtimeHom
 	private static Path defaultRuntimeHome(String runtime) {
 		return Paths.get(System.getProperty("java.io.tmpdir"), "spring-ai-acp-harness-client", runtime)
 			.toAbsolutePath();
-	}
-
-	/** The requested model, or null when none was asked for. */
-	public @Nullable String findModel() {
-		return model == null || model.isBlank() ? null : model;
 	}
 
 	public static Builder builder(String runtime, Path workspace) {

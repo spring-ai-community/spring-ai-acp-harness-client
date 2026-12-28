@@ -2,13 +2,14 @@ package org.springaicommunity.acp.harness.runtime;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.mcp.McpRequestFilter;
+import org.springaicommunity.acp.harness.mcp.McpScope;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -237,7 +238,7 @@ public interface AcpHarnessRuntime {
 	 * would have it refused here for no reason, so the adapter, which knows its agent,
 	 * says it instead. Name an operation only if it was seen to work.
 	 */
-	default Set<AcpHarnessSessions.Operation> unadvertisedOperations() {
+	default Set<SessionOperation> unadvertisedOperations() {
 		return Set.of();
 	}
 
@@ -283,58 +284,6 @@ public interface AcpHarnessRuntime {
 	 */
 	default boolean appliedOutOfBand(PortableOption option, AcpHarnessSettings settings) {
 		return false;
-	}
-
-	/**
-	 * Where an agent keeps the MCP servers a session declares. See {@link #mcpScope()}.
-	 */
-	enum McpScope {
-
-		/** Each session's servers are its own. */
-		SESSION,
-
-		/** One client per server name, shared by every session in the process. */
-		PROCESS
-
-	}
-
-	/**
-	 * The options that {@code spring.ai.acp.harness.*} can express and ACP may or may not
-	 * be able to honor.
-	 */
-	enum PortableOption {
-
-		MODEL("model", "model"), PROVIDER("provider", null), MODE("mode", "mode");
-
-		private final String defaultConfigId;
-
-		private final @Nullable String defaultCategory;
-
-		PortableOption(String defaultConfigId, @Nullable String defaultCategory) {
-			this.defaultConfigId = defaultConfigId;
-			this.defaultCategory = defaultCategory;
-		}
-
-		public String defaultConfigId() {
-			return defaultConfigId;
-		}
-
-		/**
-		 * The ACP {@code category} this option corresponds to, where the protocol names
-		 * one. There is no standard category for a provider, which is why that one is
-		 * null.
-		 */
-		public @Nullable String defaultCategory() {
-			return defaultCategory;
-		}
-
-		/**
-		 * The lower-case name used in property names, log lines and exception messages.
-		 */
-		public String propertyName() {
-			return name().toLowerCase(Locale.ROOT);
-		}
-
 	}
 
 }

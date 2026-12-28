@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 import io.spring.streamsource.Source;
 import org.junit.jupiter.api.DisplayName;
@@ -35,11 +34,11 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.session.SessionOwnershipException;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 import org.springaicommunity.acp.harness.test.ScriptedAcpAgent;
+import org.springaicommunity.acp.harness.test.Awaits;
+import org.springaicommunity.acp.harness.test.ScriptedRuntime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -400,9 +399,9 @@ class AcpHarnessAgentWireTests {
 			Agent<String, String> agent = AcpHarnessAgent.builder(client).build();
 
 			try (AgentRun<String> run = agent.run("take your time")) {
-				until(() -> scripted.prompts() == 1);
+				Awaits.until(() -> scripted.prompts() == 1);
 				run.cancel();
-				until(() -> scripted.cancellations() == 1);
+				Awaits.until(() -> scripted.cancellations() == 1);
 			}
 		}
 	}
@@ -414,31 +413,6 @@ class AcpHarnessAgentWireTests {
 			.filter(ModelFrameEvent.class::isInstance)
 			.map(event -> ((ModelFrameEvent) event).frame())
 			.toList();
-	}
-
-	private static void until(BooleanSupplier condition) {
-		long deadline = System.nanoTime() + LIMIT.toNanos();
-		while (System.nanoTime() < deadline) {
-			if (condition.getAsBoolean()) {
-				return;
-			}
-			Thread.onSpinWait();
-		}
-		throw new AssertionError("condition was not met within " + LIMIT);
-	}
-
-	private static final class ScriptedRuntime implements AcpHarnessRuntime {
-
-		@Override
-		public String id() {
-			return "scripted";
-		}
-
-		@Override
-		public AcpHarnessLaunchSpec launch(AcpHarnessSettings settings) {
-			throw new UnsupportedOperationException("the scripted agent is already running");
-		}
-
 	}
 
 }

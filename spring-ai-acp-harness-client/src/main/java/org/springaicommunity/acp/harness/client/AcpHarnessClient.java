@@ -14,6 +14,7 @@ import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
 
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * Sends requests to an ACP agent, whichever agent that happens to be.
@@ -292,6 +293,15 @@ public interface AcpHarnessClient extends AutoCloseable {
 			return events().filter(AcpHarnessEvent.Text.class::isInstance)
 				.map(AcpHarnessEvent.Text.class::cast)
 				.map(AcpHarnessEvent.Text::text);
+		}
+
+		/**
+		 * The whole answer once the turn ends, without holding a thread meanwhile. A
+		 * failed turn is an {@code AcpHarnessClientException}, as from
+		 * {@link PromptSpec#call()}.
+		 */
+		default Mono<AcpHarnessResponse> response() {
+			return events().collect(TurnResult::new, TurnResult::accept).map(TurnResult::response);
 		}
 
 	}

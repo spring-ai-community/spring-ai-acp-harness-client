@@ -59,7 +59,8 @@ Java 21 is required. Use the Maven wrapper:
   saying why.
 - Package-by-feature under `org.springaicommunity.acp.harness`: `client`, `session`, `turn`, `event`,
   `config`, `permission`, `mcp`, `workspace`, `process`, `transport`, `protocol`,
-  `observation`, `executor`, `runtime`, `skill`.
+  `observation`, `executor`, `runtime`, `skill`, `negotiation`. Only `client` and the deprecated
+  `executor` may import `client` (`PackageDependencyTests`); a type two packages share goes below it.
 - Core and application code must not name a specific agent; vendor knowledge lives only in its
   runtime adapter under `spring-ai-acp-harness-client-runtime-*`.
 - SAAHC (pronounced "sock") is the project's short name in prose only, never in an artifact,
@@ -86,7 +87,7 @@ Module dependency shape: `AcpHarnessClient` API → `AcpHarnessClientPool` → `
 
 - **spring-ai-acp-harness-client**: `client` (fluent `AcpHarnessClient`, pool), `session` (optional session
   ops, gated by capability), `turn` + `event` (demultiplexing session updates into
-  `AcpHarnessEvent`; exactly one terminal event per turn), `config` (`ConfigResolver`),
+  `AcpHarnessEvent`; exactly one terminal event per turn), `config` (settings), `negotiation` (`ConfigResolver`),
   `permission`, `mcp` (credential-holding loopback proxy), `workspace` (jail for fs/terminal),
   `process`, `protocol` (version negotiation), `observation`, `executor` (legacy
   `GooseExecutor`-shaped facade), `skill` (installs configured skills into the workspace).

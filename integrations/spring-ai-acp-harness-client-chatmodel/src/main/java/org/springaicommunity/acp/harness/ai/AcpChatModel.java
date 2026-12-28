@@ -21,12 +21,12 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springaicommunity.acp.harness.observation.AcpObservationDocumentation;
+import org.springaicommunity.acp.harness.client.AcpHarnessClient;
+import org.springaicommunity.acp.harness.config.PortableOption;
+import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpObservationDocumentation.TurnHighCardinalityKeys;
 import org.springaicommunity.acp.harness.observation.AcpObservationDocumentation.TurnLowCardinalityKeys;
-import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.observation.AcpObservationDocumentation;
 
 import reactor.core.publisher.Flux;
 
@@ -353,8 +353,7 @@ public class AcpChatModel implements ChatModel {
 	private String modelOf(AcpChatOptions options) {
 		if (options.getSession() != null) {
 			var session = client.session(options.getSession());
-			String applied = session == null ? null
-					: session.configuration().applied(AcpHarnessRuntime.PortableOption.MODEL);
+			String applied = session == null ? null : session.configuration().applied(PortableOption.MODEL);
 			if (applied != null) {
 				return applied;
 			}

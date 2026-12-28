@@ -17,12 +17,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.config.RuntimeOptions;
 import org.springaicommunity.acp.harness.mcp.McpRequestFilter;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessNotice;
@@ -141,7 +142,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	private final String executable;
 
 	public GooseRuntime() {
-		this(defaultExecutable());
+		this(Executables.fromEnvironment(CLI_PATH_ENV, ID));
 	}
 
 	public GooseRuntime(String executable) {
@@ -185,8 +186,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	 */
 	private AcpHarnessLaunchSpec serve(AcpHarnessSettings settings) {
 		RuntimeOptions options = settings.runtimeOptions();
-		String configuredHost = options.text("serve.host");
-		String host = configuredHost == null ? DEFAULT_SERVE_HOST : configuredHost;
+		String host = options.text("serve.host", DEFAULT_SERVE_HOST);
 		int port = port(options.text("serve.port"));
 		String secret = newSecret();
 
@@ -399,33 +399,13 @@ public class GooseRuntime implements AcpHarnessRuntime {
 		return answer ? List.of(new DiscoverProbeFilter()) : List.of();
 	}
 
-	@Override
-	public List<String> configIdsFor(PortableOption option) {
-		// Verified against goose 1.51.0: session/new advertises exactly these ids.
-		return switch (option) {
-			case MODEL -> List.of("model");
-			case PROVIDER -> List.of("provider");
-			case MODE -> List.of("mode");
-		};
-	}
-
 	/**
 	 * Goose answers {@code session/fork}, during a turn as well as between them, and does
 	 * not list it among its capabilities. Measured against 1.64.0.
 	 */
 	@Override
-	public Set<AcpHarnessSessions.Operation> unadvertisedOperations() {
-		return Set.of(AcpHarnessSessions.Operation.FORK);
-	}
-
-	/**
-	 * Goose's provider option carries no category, so the portable {@code provider}
-	 * category would never match it and could only match something else. Better to have
-	 * no fallback than a wrong one.
-	 */
-	@Override
-	public List<String> configCategoriesFor(PortableOption option) {
-		return option == PortableOption.PROVIDER ? List.of() : AcpHarnessRuntime.super.configCategoriesFor(option);
+	public Set<SessionOperation> unadvertisedOperations() {
+		return Set.of(SessionOperation.FORK);
 	}
 
 	/**
@@ -471,7 +451,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 		Map<String, String> env = new LinkedHashMap<>(ProviderEnvironment.of(provider));
 
 		URI base = provider.findApiBase();
-		String apiType = provider.findApiType();
+		String apiType = provider.apiType();
 		if (base != null && apiType != null && isOpenAiCompatible(apiType)) {
 			env.remove(ProviderEnvironment.baseUrlVariable(apiType));
 			env.put(OPENAI_HOST, endpoint(base));
@@ -482,7 +462,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 			if (id != null) {
 				env.put(GOOSE_PROVIDER, id);
 			}
-			String model = settings.findModel();
+			String model = settings.model();
 			if (model != null) {
 				env.put(GOOSE_MODEL, model);
 			}
@@ -492,8 +472,8 @@ public class GooseRuntime implements AcpHarnessRuntime {
 
 	/** The api type, else the provider id, else null: what Goose calls the provider. */
 	private static @Nullable String providerName(ProviderSpec provider) {
-		String apiType = provider.findApiType();
-		return apiType != null ? apiType : provider.findId();
+		String apiType = provider.apiType();
+		return apiType != null ? apiType : provider.id();
 	}
 
 	/**
@@ -525,7 +505,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	public boolean appliedOutOfBand(PortableOption option, AcpHarnessSettings settings) {
 		ProviderSpec provider = settings.provider();
 		return switch (option) {
-			case MODEL -> provider.isByo() && settings.findModel() != null;
+			case MODEL -> provider.isByo() && settings.model() != null;
 			case PROVIDER -> provider.isByo() && providerName(provider) != null;
 			case MODE -> false;
 		};
@@ -536,14 +516,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	 * supplies, as for OpenCode and Codex.
 	 */
 	private String command(AcpHarnessSettings settings) {
-		String configured = settings.runtimeOptions().text("command");
-		return configured == null ? executable : configured;
-	}
-
-	/** Prefers the explicit path the buildpack exports, then falls back to the PATH. */
-	private static String defaultExecutable() {
-		String configured = Executables.fromEnvironment(CLI_PATH_ENV);
-		return configured == null ? "goose" : configured;
+		return settings.runtimeOptions().text("command", executable);
 	}
 
 }

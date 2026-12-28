@@ -1,8 +1,5 @@
 package org.springaicommunity.acp.harness.boot;
 
-import java.util.List;
-
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -16,17 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
-import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
-import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
-import org.springaicommunity.acp.harness.session.StoredSession;
-import org.springaicommunity.acp.harness.session.UnsupportedAcpHarnessOperationException;
-
-import com.agentclientprotocol.sdk.spec.AcpSchema;
-
-import reactor.core.publisher.Flux;
+import org.springaicommunity.acp.harness.test.FakeAcpHarnessClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -196,143 +183,7 @@ class AcpControllerTests {
 
 		@Bean
 		AcpHarnessClient acpHarnessClient() {
-			return new FakeClient();
-		}
-
-	}
-
-	/**
-	 * Answers every turn with "ok" and implements none of the optional session
-	 * operations.
-	 */
-	private static final class FakeClient implements AcpHarnessClient {
-
-		@Override
-		public PromptSpec prompt() {
-			return new FakeSpec();
-		}
-
-		@Override
-		public String runtimeId() {
-			return "fake";
-		}
-
-		@Override
-		public AcpHarnessInfo harnessInfo() {
-			return new AcpHarnessInfo("fake", "1.0");
-		}
-
-		@Override
-		public AcpHarnessSessions sessions() {
-			return new FakeSessions();
-		}
-
-		@Override
-		public @Nullable AcpHarnessSession session(String name) {
-			return null;
-		}
-
-		@Override
-		public AcpHarnessSession openSession(String name) {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
-		public void close() {
-		}
-
-		private static final class FakeSpec implements PromptSpec {
-
-			@Override
-			public PromptSpec session(String name) {
-				return this;
-			}
-
-			@Override
-			public PromptSpec user(String text) {
-				return this;
-			}
-
-			@Override
-			public PromptSpec options(AcpHarnessOptions options) {
-				return this;
-			}
-
-			@Override
-			public PromptSpec options(java.util.function.Consumer<AcpHarnessOptions.Builder> customizer) {
-				return this;
-			}
-
-			@Override
-			public AcpHarnessResponse call() {
-				return new AcpHarnessResponse() {
-
-					@Override
-					public String content() {
-						return "ok";
-					}
-
-					@Override
-					public AcpHarnessEvent.Completed completion() {
-						return new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN);
-					}
-				};
-			}
-
-			@Override
-			public AcpHarnessStream stream() {
-				return () -> Flux.just(new AcpHarnessEvent.Text("ok"),
-						new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
-			}
-
-		}
-
-		private static final class FakeSessions implements AcpHarnessSessions {
-
-			@Override
-			public List<StoredSession> list() {
-				throw new UnsupportedAcpHarnessOperationException("fake", Operation.LIST);
-			}
-
-			@Override
-			public List<StoredSession> list(java.nio.file.Path cwd) {
-				return list();
-			}
-
-			@Override
-			public AcpHarnessSession load(String name, String sessionId) {
-				throw new UnsupportedAcpHarnessOperationException("fake", Operation.LOAD);
-			}
-
-			@Override
-			public AcpHarnessSession resume(String name, String sessionId) {
-				throw new UnsupportedAcpHarnessOperationException("fake", Operation.RESUME);
-			}
-
-			@Override
-			public void delete(String sessionId) {
-				throw new UnsupportedAcpHarnessOperationException("fake", Operation.DELETE);
-			}
-
-			@Override
-			public void close(String name) {
-			}
-
-			@Override
-			public List<AcpHarnessSession> open() {
-				return List.of();
-			}
-
-			@Override
-			public @Nullable AcpHarnessSession find(String name) {
-				return null;
-			}
-
-			@Override
-			public boolean supports(Operation operation) {
-				return false;
-			}
-
+			return new FakeAcpHarnessClient();
 		}
 
 	}

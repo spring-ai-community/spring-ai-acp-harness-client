@@ -3,6 +3,7 @@ package org.springaicommunity.acp.harness.runtime;
 import java.util.Map;
 
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderEnvironment;
 
 /**

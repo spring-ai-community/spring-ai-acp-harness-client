@@ -2,6 +2,7 @@ package org.springaicommunity.acp.harness.session;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,7 +20,7 @@ class SessionRegistryTests {
 	void createsASessionOnceAndReusesItAfterwards() {
 		AtomicInteger created = new AtomicInteger();
 		registry.resolve("review", name -> "sid-" + created.incrementAndGet());
-		AcpHarnessSession second = registry.resolve("review", name -> "sid-" + created.incrementAndGet());
+		DefaultAcpHarnessSession second = registry.resolve("review", name -> "sid-" + created.incrementAndGet());
 
 		assertThat(created).hasValue(1);
 		assertThat(second.sessionId()).isEqualTo("sid-1");
@@ -62,13 +63,56 @@ class SessionRegistryTests {
 		assertThat(registry.size()).isEqualTo(1);
 	}
 
+	/**
+	 * Opening waits for the agent, for as long as the client's timeout. No other session
+	 * may wait with it, whatever its name hashes to.
+	 */
+	@Test
+	void openingOneSessionHoldsUpNoOther() throws Exception {
+		CountDownLatch opening = new CountDownLatch(1);
+		CountDownLatch answered = new CountDownLatch(1);
+		Thread slow = Thread.ofVirtual().start(() -> registry.resolve("slow", name -> {
+			opening.countDown();
+			try {
+				answered.await();
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			return "sid-slow";
+		}));
+		opening.await();
+
+		CompletableFuture<Void> others = CompletableFuture.runAsync(() -> {
+			for (int i = 0; i < 1000; i++) {
+				String other = "other-" + i;
+				registry.resolve(other, name -> "sid");
+				registry.remove(other);
+			}
+		});
+
+		assertThat(others).succeedsWithin(Duration.ofSeconds(5));
+		answered.countDown();
+		slow.join();
+		assertThat(registry.find("slow")).isNotNull();
+	}
+
+	@Test
+	void aNameWhoseFirstOpenFailedIsOpenedByTheNextCaller() {
+		assertThatThrownBy(() -> registry.resolve("retried", name -> {
+			throw new IllegalStateException("agent said no");
+		})).hasMessage("agent said no");
+
+		assertThat(registry.resolve("retried", name -> "sid-2").sessionId()).isEqualTo("sid-2");
+	}
+
 	@Test
 	void evictsIdleSessionsButNotOnesMidTurn() throws Exception {
-		AcpHarnessSession idle = registry.resolve("idle", name -> "sid-idle");
-		AcpHarnessSession busy = registry.resolve("busy", name -> "sid-busy");
+		DefaultAcpHarnessSession idle = registry.resolve("idle", name -> "sid-idle");
+		DefaultAcpHarnessSession busy = registry.resolve("busy", name -> "sid-busy");
 		assertThat(busy.tryBeginTurn(Duration.ofSeconds(1))).isTrue();
 
-		List<AcpHarnessSession> evicted = registry.evictIdle(Duration.ZERO);
+		List<DefaultAcpHarnessSession> evicted = registry.evictIdle(Duration.ZERO);
 
 		assertThat(evicted).containsExactly(idle);
 		assertThat(registry.knows("busy")).isTrue();
@@ -76,7 +120,7 @@ class SessionRegistryTests {
 
 	@Test
 	void aTurnPermitAdmitsOneCallerAtATime() throws Exception {
-		AcpHarnessSession session = registry.resolve("one", name -> "sid");
+		DefaultAcpHarnessSession session = registry.resolve("one", name -> "sid");
 
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isTrue();
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isFalse();
@@ -87,7 +131,7 @@ class SessionRegistryTests {
 
 	@Test
 	void endingATurnTwiceDoesNotHandOutTwoPermits() throws Exception {
-		AcpHarnessSession session = registry.resolve("one", name -> "sid");
+		DefaultAcpHarnessSession session = registry.resolve("one", name -> "sid");
 		assertThat(session.tryBeginTurn(Duration.ofMillis(50))).isTrue();
 
 		session.endTurn();
@@ -111,7 +155,9 @@ class SessionRegistryTests {
 			.hasMessageContaining("sid-1")
 			.hasMessageContaining("sid-2");
 
-		assertThat(registry.find("review")).isNotNull().extracting(AcpHarnessSession::sessionId).isEqualTo("sid-1");
+		assertThat(registry.find("review")).isNotNull()
+			.extracting(DefaultAcpHarnessSession::sessionId)
+			.isEqualTo("sid-1");
 	}
 
 	@Test

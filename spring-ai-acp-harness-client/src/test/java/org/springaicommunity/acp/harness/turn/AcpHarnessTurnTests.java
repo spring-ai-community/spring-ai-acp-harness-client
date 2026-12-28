@@ -12,9 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.permission.PendingPermissions;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
-import org.springaicommunity.acp.harness.turn.AcpHarnessTurn.PlanTool;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -45,7 +44,7 @@ class AcpHarnessTurnTests {
 
 	private SessionUpdateRouter router;
 
-	private AcpHarnessSession session;
+	private DefaultAcpHarnessSession session;
 
 	@BeforeEach
 	void setUp() {
@@ -53,6 +52,10 @@ class AcpHarnessTurnTests {
 		when(client.cancel(any())).thenReturn(Mono.empty());
 		router = new SessionUpdateRouter();
 		session = new SessionRegistry().resolve("s", name -> "sid-1");
+	}
+
+	private AcpHarnessTurn.Context context() {
+		return AcpHarnessTurn.Context.of(client, router);
 	}
 
 	// --- a turn that ends early
@@ -108,8 +111,7 @@ class AcpHarnessTurnTests {
 			.thenReturn(Mono.<AcpSchema.PromptResponse>never().doOnCancel(() -> requestWithdrawn.set(true)));
 		assertThat(session.tryBeginTurn(Duration.ZERO)).isTrue();
 
-		AcpHarnessTurn.on(client, router)
-			.cancelGrace(Duration.ofMillis(200))
+		AcpHarnessTurn.on(context().withCancelGrace(Duration.ofMillis(200)))
 			.prompt(session, PROMPT, Duration.ofSeconds(30))
 			.subscribe()
 			.dispose();
@@ -156,7 +158,7 @@ class AcpHarnessTurnTests {
 		}).cache();
 		question.subscribe();
 
-		var subscription = AcpHarnessTurn.on(client, router, AcpHarnessObservations.NONE, PlanTool.NONE, permissions)
+		var subscription = AcpHarnessTurn.on(context().withPermissions(permissions))
 			.prompt(session, PROMPT, Duration.ofSeconds(30))
 			.subscribe();
 		await(asked);
@@ -303,7 +305,7 @@ class AcpHarnessTurnTests {
 				AcpSchema.StopReason.END_TURN);
 		RecordingObservations observations = new RecordingObservations();
 
-		AcpHarnessTurn.on(client, router, observations)
+		AcpHarnessTurn.on(context().withObservations(observations))
 			.prompt(session, PROMPT, Duration.ofSeconds(5),
 					new AcpHarnessObservations.TurnContext("goose", "s", "gpt-5.4-mini", false))
 			.blockLast(Duration.ofSeconds(5));
@@ -321,26 +323,13 @@ class AcpHarnessTurnTests {
 		when(client.cancel(any())).thenReturn(Mono.empty());
 		RecordingObservations observations = new RecordingObservations();
 
-		AcpHarnessTurn.on(client, router, observations)
+		AcpHarnessTurn.on(context().withObservations(observations))
 			.prompt(session, PROMPT, Duration.ofSeconds(5),
 					new AcpHarnessObservations.TurnContext("goose", "s", null, true))
 			.subscribe()
 			.dispose();
 
 		assertThat(observations.events).containsExactly("started goose/s", "failed cancelled");
-	}
-
-	@Test
-	void observationsAreOptionalAndTheirAbsenceChangesNothing() {
-		agentStreams(List.of(chunk("one")), AcpSchema.StopReason.END_TURN);
-
-		List<AcpHarnessEvent> events = AcpHarnessTurn.on(client, router, null)
-			.prompt(session, PROMPT, Duration.ofSeconds(5))
-			.collectList()
-			.block(Duration.ofSeconds(5));
-
-		assertThat(events).containsExactly(new AcpHarnessEvent.Text("one"),
-				new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
 	}
 
 	/**
@@ -398,7 +387,7 @@ class AcpHarnessTurnTests {
 				toolCallUpdate("call-2")), AcpSchema.StopReason.END_TURN);
 
 		List<AcpHarnessEvent> events = AcpHarnessTurn
-			.on(client, router, null, call -> "todo".equals(call.title()) ? plan : null)
+			.on(context().withPlanTool(call -> "todo".equals(call.title()) ? plan : null))
 			.prompt(session, PROMPT, Duration.ofSeconds(5))
 			.collectList()
 			.block(Duration.ofSeconds(5));
@@ -413,9 +402,9 @@ class AcpHarnessTurnTests {
 	void aPlanToolThatThrowsLeavesTheToolCallAsItWas() {
 		agentStreams(List.of(toolCall("call-1", "todo")), AcpSchema.StopReason.END_TURN);
 
-		List<AcpHarnessEvent> events = AcpHarnessTurn.on(client, router, null, call -> {
+		List<AcpHarnessEvent> events = AcpHarnessTurn.on(context().withPlanTool(call -> {
 			throw new IllegalStateException("unreadable");
-		}).prompt(session, PROMPT, Duration.ofSeconds(5)).collectList().block(Duration.ofSeconds(5));
+		})).prompt(session, PROMPT, Duration.ofSeconds(5)).collectList().block(Duration.ofSeconds(5));
 
 		assertThat(events).containsExactly(new AcpHarnessEvent.ToolCallStarted("call-1", "todo", null),
 				new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
@@ -427,7 +416,7 @@ class AcpHarnessTurnTests {
 				null, null, null, Map.of("replay", true));
 		agentStreams(List.of(replayed), AcpSchema.StopReason.END_TURN);
 
-		List<AcpHarnessEvent> events = AcpHarnessTurn.on(client, router, null, call -> List.of())
+		List<AcpHarnessEvent> events = AcpHarnessTurn.on(context().withPlanTool(call -> List.of()))
 			.prompt(session, PROMPT, Duration.ofSeconds(5))
 			.collectList()
 			.block(Duration.ofSeconds(5));
@@ -450,9 +439,8 @@ class AcpHarnessTurnTests {
 				AcpSchema.StopReason.END_TURN);
 
 		List<AcpHarnessEvent> events = AcpHarnessTurn
-			.on(client, router, AcpHarnessObservations.NONE, PlanTool.NONE, new PendingPermissions(),
-					update -> update instanceof AcpSchema.AgentMessageChunk c && c.meta() != null
-							|| update instanceof AcpSchema.AgentThoughtChunk t && t.meta() != null)
+			.on(context().withSubagents(update -> update instanceof AcpSchema.AgentMessageChunk c && c.meta() != null
+					|| update instanceof AcpSchema.AgentThoughtChunk t && t.meta() != null))
 			.prompt(session, PROMPT, Duration.ofSeconds(5))
 			.collectList()
 			.block(Duration.ofSeconds(5));
@@ -468,13 +456,9 @@ class AcpHarnessTurnTests {
 	void aSubagentRecogniserThatThrowsLeavesTheChunkInTheAnswer() {
 		agentStreams(List.of(chunk("hello")), AcpSchema.StopReason.END_TURN);
 
-		List<AcpHarnessEvent> events = AcpHarnessTurn
-			.on(client, router, AcpHarnessObservations.NONE, PlanTool.NONE, new PendingPermissions(), update -> {
-				throw new IllegalStateException("unreadable");
-			})
-			.prompt(session, PROMPT, Duration.ofSeconds(5))
-			.collectList()
-			.block(Duration.ofSeconds(5));
+		List<AcpHarnessEvent> events = AcpHarnessTurn.on(context().withSubagents(update -> {
+			throw new IllegalStateException("unreadable");
+		})).prompt(session, PROMPT, Duration.ofSeconds(5)).collectList().block(Duration.ofSeconds(5));
 
 		assertThat(events).containsExactly(new AcpHarnessEvent.Text("hello"),
 				new AcpHarnessEvent.Completed(AcpSchema.StopReason.END_TURN));
@@ -491,6 +475,19 @@ class AcpHarnessTurnTests {
 
 	private static AcpSchema.SessionUpdate chunk(String text) {
 		return new AcpSchema.AgentMessageChunk(new AcpSchema.TextContent(text));
+	}
+
+	@Test
+	void aConfigurationTheAgentChangedItselfIsWhatTheSessionReports() {
+		List<AcpSchema.SessionConfigOption> changed = List.of(new AcpSchema.SessionConfigSelect("model", "Model", "b",
+				List.<AcpSchema.SessionConfigSelectOption>of()));
+		agentStreams(List.of(new AcpSchema.ConfigOptionUpdate(changed)), AcpSchema.StopReason.END_TURN);
+
+		AcpHarnessTurn.on(client, router)
+			.prompt(session, PROMPT, Duration.ofSeconds(5))
+			.blockLast(Duration.ofSeconds(5));
+
+		assertThat(session.configOptions()).isEqualTo(changed);
 	}
 
 }

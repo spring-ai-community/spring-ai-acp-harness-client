@@ -30,7 +30,11 @@ import com.agentclientprotocol.sdk.spec.AcpSchema;
  * {@code session/prompt} response rather than as an update, and this library does not
  * currently surface that; Micrometer observations in M4 are where the real number will
  * come from.
+ *
+ * @deprecated since 0.10.0, to be removed in a later release: use
+ * {@code AcpHarnessClient}
  */
+@Deprecated(since = "0.10.0", forRemoval = true)
 final class LegacyEventFormat {
 
 	private final AcpJsonMapper json = AcpJsonMapper.createDefault();

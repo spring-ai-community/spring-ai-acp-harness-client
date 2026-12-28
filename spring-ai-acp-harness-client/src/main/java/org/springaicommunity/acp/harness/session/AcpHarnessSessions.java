@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 /**
  * The conversations an agent has, as opposed to the turns run in them.
@@ -148,33 +149,6 @@ public interface AcpHarnessSessions {
 	 * Whether the agent has {@code operation}: it advertised it, or its adapter knows it
 	 * is there unadvertised.
 	 */
-	boolean supports(Operation operation);
-
-	/** The optional session methods, and the ACP capability that gates each. */
-	enum Operation {
-
-		LIST("session/list"), LOAD("session/load"), RESUME("session/resume"), DELETE("session/delete"),
-		CLOSE("session/close"), FORK("session/fork");
-
-		private final String method;
-
-		Operation(String method) {
-			this.method = method;
-		}
-
-		/** The method's name within its group, which is also the capability's. */
-		public String capability() {
-			return method.substring(method.indexOf('/') + 1);
-		}
-
-		/**
-		 * The ACP method name, used in the exception message so an operator can grep the
-		 * spec.
-		 */
-		public String method() {
-			return method;
-		}
-
-	}
+	boolean supports(SessionOperation operation);
 
 }

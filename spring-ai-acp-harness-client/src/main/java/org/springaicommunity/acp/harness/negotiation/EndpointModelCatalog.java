@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.io.IOException;
 import java.net.URI;
@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -115,7 +116,7 @@ final class EndpointModelCatalog implements ModelCatalog {
 
 	private static HttpRequest request(URI url, ProviderSpec provider) {
 		HttpRequest.Builder request = HttpRequest.newBuilder(url).timeout(TIMEOUT).GET();
-		String apiKey = provider.findApiKey();
+		String apiKey = provider.apiKey();
 		if (apiKey != null) {
 			request.header("Authorization", "Bearer " + apiKey);
 		}

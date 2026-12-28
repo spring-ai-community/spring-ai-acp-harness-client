@@ -15,11 +15,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.McpScope;
+import org.springaicommunity.acp.harness.mcp.McpScope;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionPrincipal;
@@ -518,6 +520,43 @@ class AcpHarnessClientPoolTests {
 		}
 	}
 
+	/**
+	 * Making room waits for the agent to close what is idle. Only the caller who needs
+	 * the room may wait with it.
+	 */
+	@Test
+	@DisplayName("a full pool making room does not hold up sessions that already have a place")
+	void makingRoomHoldsUpNobodyElse() throws Exception {
+		CountDownLatch evicting = new CountDownLatch(1);
+		CountDownLatch evicted = new CountDownLatch(1);
+		ExecutorService callers = Executors.newFixedThreadPool(2);
+		try (AcpHarnessClientPool pool = pool(settings(1, 2))) {
+			pool.openSession("a");
+			pool.openSession("b");
+			FakeClient full = created.get(0);
+			full.onEvict = () -> {
+				evicting.countDown();
+				awaitQuietly(evicted);
+				full.registry.remove("a");
+			};
+
+			Future<AcpHarnessSession> waiting = callers.submit(() -> pool.openSession("c"));
+			assertThat(evicting.await(5, TimeUnit.SECONDS)).isTrue();
+			Future<?> others = callers.submit(() -> {
+				pool.prompt().session("b").user("again").call();
+				pool.sessions().fork("missing", "x");
+			});
+
+			assertThatThrownBy(() -> others.get(5, TimeUnit.SECONDS)).hasMessageContaining("'missing' is not open");
+			evicted.countDown();
+			assertThat(waiting.get(5, TimeUnit.SECONDS).name()).isEqualTo("c");
+		}
+		finally {
+			evicted.countDown();
+			callers.shutdownNow();
+		}
+	}
+
 	/** An {@link AcpHarnessClient} that records what was asked of it and nothing else. */
 	private static final class FakeClient implements AcpHarnessClient {
 
@@ -535,6 +574,9 @@ class AcpHarnessClientPoolTests {
 
 		private boolean forksFail;
 
+		private Runnable onEvict = () -> {
+		};
+
 		private final List<String> deleted = new ArrayList<>();
 
 		private FakeClient(int index) {
@@ -551,6 +593,11 @@ class AcpHarnessClientPoolTests {
 				String name, SessionPrincipal principal) {
 			return reactor.core.publisher.Flux.just(
 					new org.springaicommunity.acp.harness.event.AcpHarnessEvent.Text("process " + index + ": " + name));
+		}
+
+		@Override
+		public void evictIdleSessions() {
+			onEvict.run();
 		}
 
 		@Override
@@ -707,7 +754,7 @@ class AcpHarnessClientPoolTests {
 
 			@Override
 			public List<AcpHarnessSession> open() {
-				return registry.all();
+				return List.copyOf(registry.all());
 			}
 
 			@Override
@@ -716,7 +763,7 @@ class AcpHarnessClientPoolTests {
 			}
 
 			@Override
-			public boolean supports(Operation operation) {
+			public boolean supports(SessionOperation operation) {
 				return true;
 			}
 

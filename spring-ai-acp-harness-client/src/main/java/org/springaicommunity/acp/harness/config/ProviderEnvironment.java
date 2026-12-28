@@ -53,12 +53,12 @@ public final class ProviderEnvironment {
 		if (provider == null || !provider.hasCredentials()) {
 			return Map.of();
 		}
-		String apiType = provider.findApiType();
+		String apiType = provider.apiType();
 		if (apiType == null) {
 			return Map.of();
 		}
 		Map<String, String> env = new LinkedHashMap<>();
-		String apiKey = provider.findApiKey();
+		String apiKey = provider.apiKey();
 		if (apiKey != null) {
 			env.put(apiKeyVariable(apiType), apiKey);
 		}

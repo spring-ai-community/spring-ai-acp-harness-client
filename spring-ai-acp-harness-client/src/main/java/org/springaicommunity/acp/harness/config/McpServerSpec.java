@@ -1,7 +1,6 @@
 package org.springaicommunity.acp.harness.config;
 
 import java.net.URI;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -69,7 +68,7 @@ public sealed interface McpServerSpec {
 			if (url != null) {
 				Validation.requireSecureUrl(url, "mcp server url");
 			}
-			headers = headers == null ? Map.of() : sanitizedHeaders(headers);
+			headers = Validation.requireHeaders(headers);
 		}
 
 		/**
@@ -132,16 +131,6 @@ public sealed interface McpServerSpec {
 				text.append(url.getRawPath());
 			}
 			return text.toString();
-		}
-
-		private static Map<String, String> sanitizedHeaders(Map<String, String> headers) {
-			Map<String, String> copy = new LinkedHashMap<>();
-			headers.forEach((k, v) -> {
-				Validation.requireHeaderName(k);
-				Validation.requireHeaderValue(k, v);
-				copy.put(k, v);
-			});
-			return Map.copyOf(copy);
 		}
 	}
 

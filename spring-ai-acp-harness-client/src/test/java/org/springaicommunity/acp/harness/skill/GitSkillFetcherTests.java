@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -15,11 +16,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.config.SkillSpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -81,6 +85,20 @@ class GitSkillFetcherTests {
 				into);
 
 		assertThat(fetched.revision()).isEqualTo(head);
+	}
+
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void aGitThatHangsIsGivenUpOn() throws Exception {
+		Path hangs = Files.writeString(temp.resolve("git"), "#!/bin/sh\nsleep 30\n");
+		assertThat(hangs.toFile().setExecutable(true)).isTrue();
+		GitSkillFetcher fetcher = new GitSkillFetcher(hangs.toString(), Map.of(), Duration.ofMillis(300));
+		Path into = Files.createDirectories(temp.resolve("checkout"));
+
+		assertTimeout(Duration.ofSeconds(10),
+				() -> assertThatThrownBy(() -> fetcher.fetch(SkillSpec.Git.of(REPO, SKILL_PATH), into))
+					.isInstanceOf(SkillInstallException.class)
+					.hasMessageContaining("did not finish"));
 	}
 
 	/**

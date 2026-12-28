@@ -1,6 +1,7 @@
 package org.springaicommunity.acp.harness.session;
 
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 /**
  * An operation this library offers that the agent in front of it does not implement.
@@ -15,15 +16,15 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
  */
 public class UnsupportedAcpHarnessOperationException extends AcpHarnessClientException {
 
-	private final transient AcpHarnessSessions.Operation operation;
+	private final transient SessionOperation operation;
 
-	public UnsupportedAcpHarnessOperationException(String runtimeId, AcpHarnessSessions.Operation operation) {
+	public UnsupportedAcpHarnessOperationException(String runtimeId, SessionOperation operation) {
 		super("Runtime '" + runtimeId + "' does not support " + operation.method()
 				+ "; the agent did not advertise it in its capabilities");
 		this.operation = operation;
 	}
 
-	public AcpHarnessSessions.Operation operation() {
+	public SessionOperation operation() {
 		return operation;
 	}
 

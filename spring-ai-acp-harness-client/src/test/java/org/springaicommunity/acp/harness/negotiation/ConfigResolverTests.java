@@ -1,4 +1,4 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -8,11 +8,17 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
+import org.springaicommunity.acp.harness.config.OnUnsupported;
 import org.springaicommunity.acp.harness.config.OptionResolution.Mechanism;
+import org.springaicommunity.acp.harness.config.PortableOption;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
+import org.springaicommunity.acp.harness.config.SessionConfiguration;
+import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
-import org.springaicommunity.acp.harness.session.AcpHarnessSession;
+import org.springaicommunity.acp.harness.session.DefaultAcpHarnessSession;
 import org.springaicommunity.acp.harness.session.SessionRegistry;
 
 import com.agentclientprotocol.sdk.capabilities.NegotiatedCapabilities;
@@ -39,7 +45,7 @@ class ConfigResolverTests {
 
 	private final AcpAsyncClient client = mock(AcpAsyncClient.class);
 
-	private final AcpHarnessSession session = new SessionRegistry().resolve("s", name -> "sid-1");
+	private final DefaultAcpHarnessSession session = new SessionRegistry().resolve("s", name -> "sid-1");
 
 	private AcpHarnessSettings settings() {
 		return AcpHarnessSettings.builder("fake", workspace).build();

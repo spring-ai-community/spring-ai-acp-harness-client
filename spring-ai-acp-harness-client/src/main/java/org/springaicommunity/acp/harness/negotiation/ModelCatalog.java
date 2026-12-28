@@ -1,8 +1,9 @@
-package org.springaicommunity.acp.harness.config;
+package org.springaicommunity.acp.harness.negotiation;
 
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
+import org.springaicommunity.acp.harness.config.ProviderSpec;
 
 /**
  * What an endpoint of the application's own says it serves.

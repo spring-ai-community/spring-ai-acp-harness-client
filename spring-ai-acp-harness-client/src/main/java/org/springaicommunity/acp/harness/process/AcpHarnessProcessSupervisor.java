@@ -10,9 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 
@@ -92,7 +90,7 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 
 	private final AtomicInteger restartsInWindow = new AtomicInteger();
 
-	private final Deque<String> recent = new ConcurrentLinkedDeque<>();
+	private final RecentItems<String> recent = new RecentItems<>(KEPT_LINES);
 
 	private volatile long windowStartedAt = System.nanoTime();
 
@@ -211,7 +209,9 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 				String line;
 				while ((line = reader.readLine()) != null) {
 					String redacted = SecretRedactor.redact(line);
-					remember(redacted);
+					if (!redacted.isBlank()) {
+						recent.add(redacted.strip());
+					}
 					processLogger.info("{}", redacted);
 				}
 			}
@@ -221,18 +221,9 @@ public final class AcpHarnessProcessSupervisor implements AutoCloseable {
 		});
 	}
 
-	private void remember(@Nullable String line) {
-		if (line == null || line.isBlank()) {
-			return;
-		}
-		recent.addLast(line.strip());
-		while (recent.size() > KEPT_LINES) {
-			recent.pollFirst();
-		}
-	}
-
 	private String lastWords() {
-		return recent.isEmpty() ? "" : "; it said: " + String.join(" | ", recent);
+		List<String> lines = recent.all();
+		return lines.isEmpty() ? "" : "; it said: " + String.join(" | ", lines);
 	}
 
 	/**

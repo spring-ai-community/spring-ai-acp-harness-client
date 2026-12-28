@@ -1,6 +1,6 @@
 package org.springaicommunity.acp.harness.workspace;
 
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 
 /**
  * An agent asked this client to touch something outside the workspace, or something it

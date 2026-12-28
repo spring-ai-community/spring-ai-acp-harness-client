@@ -1,6 +1,6 @@
 package org.springaicommunity.acp.harness.protocol;
 
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 
 /**
  * The agent and this library did not end up on a version both can speak.

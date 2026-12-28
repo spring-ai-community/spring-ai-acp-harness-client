@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
-import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,9 +23,9 @@ import org.springaicommunity.acp.harness.client.AcpHarnessClientFactory;
 import org.springaicommunity.acp.harness.client.AcpHarnessClientPool;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.PoolSettings;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.test.ScriptedAcpAgent;
+import org.springaicommunity.acp.harness.test.Awaits;
+import org.springaicommunity.acp.harness.test.ScriptedRuntime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -147,7 +146,7 @@ class AcpControllerEndToEndTests {
 				(client, agent) -> {
 					CompletableFuture<Void> first = CompletableFuture
 						.runAsync(() -> AcpControllerServerTests.prompt(client, "alice", "pr-1").expectStatus().isOk());
-					until(() -> agent.prompts() == 1);
+					Awaits.until(() -> agent.prompts() == 1);
 
 					long started = System.nanoTime();
 					AcpControllerServerTests.prompt(client, "alice", "pr-1")
@@ -250,16 +249,6 @@ class AcpControllerEndToEndTests {
 		});
 	}
 
-	private static void until(BooleanSupplier condition) {
-		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-		while (!condition.getAsBoolean()) {
-			if (System.nanoTime() > deadline) {
-				throw new AssertionError("condition was not met within 10s");
-			}
-			Thread.onSpinWait();
-		}
-	}
-
 	private static WebTestClient.ResponseSpec timingOut(WebTestClient client, String path) {
 		return client.post()
 			.uri(path)
@@ -277,7 +266,7 @@ class AcpControllerEndToEndTests {
 			.build();
 		try (ScriptedAcpAgent agent = builder.build();
 				AcpHarnessClientPool client = new AcpHarnessClientPool("scripted", settings,
-						() -> AcpHarnessClientFactory.connect(new Scripted(), settings, agent.transport()))) {
+						() -> AcpHarnessClientFactory.connect(new ScriptedRuntime(), settings, agent.transport()))) {
 			new ReactiveWebApplicationContextRunner()
 				.withConfiguration(AutoConfigurations.of(CodecsAutoConfiguration.class, WebFluxAutoConfiguration.class,
 						AcpWebFluxAutoConfiguration.class))
@@ -296,20 +285,6 @@ class AcpControllerEndToEndTests {
 	@Configuration(proxyBeanMethods = false)
 	@EnableConfigurationProperties(AcpProperties.class)
 	static class Properties {
-
-	}
-
-	private static final class Scripted implements AcpHarnessRuntime {
-
-		@Override
-		public String id() {
-			return "scripted";
-		}
-
-		@Override
-		public AcpHarnessLaunchSpec launch(AcpHarnessSettings settings) {
-			throw new UnsupportedOperationException("the scripted agent is already running");
-		}
 
 	}
 

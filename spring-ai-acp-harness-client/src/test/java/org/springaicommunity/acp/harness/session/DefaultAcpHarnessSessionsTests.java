@@ -4,12 +4,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions.Operation;
+import org.springaicommunity.acp.harness.mcp.McpAccess;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 
 import com.agentclientprotocol.sdk.client.AcpAsyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema;
@@ -38,9 +40,17 @@ class DefaultAcpHarnessSessionsTests {
 	private final SessionRegistry registry = new SessionRegistry();
 
 	private DefaultAcpHarnessSessions sessions(AcpSchema.AgentCapabilities capabilities) {
-		return new DefaultAcpHarnessSessions(acp, "fake", AcpHarnessSettings.builder("fake", workspace).build(),
-				capabilities, registry, session -> {
-				});
+		return sessions(capabilities, session -> {
+		});
+	}
+
+	private DefaultAcpHarnessSessions sessions(AcpSchema.AgentCapabilities capabilities,
+			Consumer<DefaultAcpHarnessSession> configure) {
+		AcpHarnessSettings settings = AcpHarnessSettings.builder("fake", workspace).build();
+		SessionLifecycle lifecycle = new SessionLifecycle(acp, "fake", settings, capabilities, registry,
+				new McpAccess(null, settings.timeout()), SessionLifecycle.McpFailures.UNKNOWN,
+				(session, effective) -> configure.accept(session));
+		return new DefaultAcpHarnessSessions(acp, "fake", settings, registry, lifecycle);
 	}
 
 	private static AcpSchema.AgentCapabilities capabilities(boolean load, AcpSchema.SessionCapabilities session) {
@@ -58,7 +68,7 @@ class DefaultAcpHarnessSessionsTests {
 	void refusesUnsupportedOperations() {
 		AcpHarnessSessions none = sessions(capabilities(false, null));
 
-		assertThat(none.supports(Operation.LIST)).isFalse();
+		assertThat(none.supports(SessionOperation.LIST)).isFalse();
 		assertThatThrownBy(none::list).isInstanceOf(UnsupportedAcpHarnessOperationException.class)
 			.hasMessageContaining("session/list");
 		verify(acp, never()).listSessions(any());
@@ -70,11 +80,11 @@ class DefaultAcpHarnessSessionsTests {
 		AcpHarnessSessions partial = sessions(
 				capabilities(true, new AcpSchema.SessionCapabilities(Boolean.TRUE, null, null, null, null, null)));
 
-		assertThat(partial.supports(Operation.LIST)).isTrue();
-		assertThat(partial.supports(Operation.LOAD)).isTrue();
-		assertThat(partial.supports(Operation.CLOSE)).isFalse();
-		assertThat(partial.supports(Operation.RESUME)).isFalse();
-		assertThat(partial.supports(Operation.DELETE)).isFalse();
+		assertThat(partial.supports(SessionOperation.LIST)).isTrue();
+		assertThat(partial.supports(SessionOperation.LOAD)).isTrue();
+		assertThat(partial.supports(SessionOperation.CLOSE)).isFalse();
+		assertThat(partial.supports(SessionOperation.RESUME)).isFalse();
+		assertThat(partial.supports(SessionOperation.DELETE)).isFalse();
 	}
 
 	@Test
@@ -171,11 +181,11 @@ class DefaultAcpHarnessSessionsTests {
 		verify(acp).closeSession(any());
 	}
 
-	private DefaultAcpHarnessSessions forking(java.util.function.Consumer<AcpHarnessSession> configure) {
-		return new DefaultAcpHarnessSessions(acp, "fake", AcpHarnessSettings.builder("fake", workspace).build(),
+	private DefaultAcpHarnessSessions forking(Consumer<DefaultAcpHarnessSession> configure) {
+		return sessions(
 				capabilities(false,
 						new AcpSchema.SessionCapabilities(null, Boolean.TRUE, null, Boolean.TRUE, null, Boolean.TRUE)),
-				registry, configure);
+				configure);
 	}
 
 	private void forksAs(String sessionId) {
@@ -188,7 +198,7 @@ class DefaultAcpHarnessSessionsTests {
 		registry.adopt("review", "sid-7");
 		AcpHarnessSessions plain = sessions(capabilities(true, all()));
 
-		assertThat(plain.supports(Operation.FORK)).isFalse();
+		assertThat(plain.supports(SessionOperation.FORK)).isFalse();
 		assertThatThrownBy(() -> plain.fork("review", "question"))
 			.isInstanceOf(UnsupportedAcpHarnessOperationException.class)
 			.hasMessageContaining("session/fork");
@@ -219,7 +229,7 @@ class DefaultAcpHarnessSessionsTests {
 		AcpHarnessSession fork = forking(session -> {
 		}).fork("review", "question");
 
-		assertThat(fork.tryBeginTurn(Duration.ZERO)).isTrue();
+		assertThat(registry.find(fork.name()).tryBeginTurn(Duration.ZERO)).isTrue();
 	}
 
 	@Test

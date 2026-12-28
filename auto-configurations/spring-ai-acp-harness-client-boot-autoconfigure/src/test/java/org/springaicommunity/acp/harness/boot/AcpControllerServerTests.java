@@ -26,13 +26,14 @@ import org.springframework.http.server.reactive.ReactorHttpHandlerAdapter;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.adapter.WebHttpHandlerBuilder;
-import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
+import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.client.AcpHarnessCapacityException;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
-import org.springaicommunity.acp.harness.client.AcpHarnessClientException;
+import org.springaicommunity.acp.harness.client.AcpHarnessInfo;
 import org.springaicommunity.acp.harness.client.AcpHarnessSessionBusyException;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.SessionOwnershipException;
@@ -678,7 +679,7 @@ class AcpControllerServerTests {
 
 			@Override
 			public List<AcpHarnessSession> open() {
-				return BlockingClient.this.sessions.all();
+				return List.copyOf(BlockingClient.this.sessions.all());
 			}
 
 			@Override
@@ -687,8 +688,8 @@ class AcpControllerServerTests {
 			}
 
 			@Override
-			public boolean supports(Operation operation) {
-				return operation != Operation.LIST || BlockingClient.this.lists;
+			public boolean supports(SessionOperation operation) {
+				return operation != SessionOperation.LIST || BlockingClient.this.lists;
 			}
 
 		}

@@ -23,13 +23,14 @@ import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.McpServerSpec;
 import org.springaicommunity.acp.harness.config.OnUnsupported;
 import org.springaicommunity.acp.harness.config.OptionResolution;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.config.SessionConfiguration;
 import org.springaicommunity.acp.harness.config.UnsupportedAcpHarnessOptionException;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 import org.springaicommunity.acp.harness.session.AcpHarnessSession;
 import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.session.UnsupportedAcpHarnessOperationException;
@@ -297,7 +298,7 @@ public abstract class AcpHarnessRuntimeContract {
 	 */
 	@Test
 	@DisplayName("a turn cancelled part-way hands its session on once the agent has stopped")
-	void aCancelledTurnHandsItsSessionOnOnceTheAgentStops() throws InterruptedException {
+	void aCancelledTurnHandsItsSessionOnOnceTheAgentStops() {
 		client().prompt()
 			.session("contract-cancelled")
 			.user("Count slowly from 1 to 200, one number per line.")
@@ -306,15 +307,10 @@ public abstract class AcpHarnessRuntimeContract {
 			.takeUntil(event -> event instanceof AcpHarnessEvent.Text)
 			.blockLast(Duration.ofMinutes(1));
 
-		AcpHarnessSession session = Objects.requireNonNull(client().session("contract-cancelled"),
-				"the turn above opened it");
-		assertThat(session.tryBeginTurn(Duration.ofSeconds(4)))
-			.withFailMessage("the agent did not answer its cancelled prompt within 4 seconds")
-			.isTrue();
-		session.endTurn();
-
+		// Busy after that long would mean the agent did not answer its cancelled prompt.
 		AcpHarnessClient.AcpHarnessResponse next = client().prompt()
 			.session("contract-cancelled")
+			.waitIfBusy(Duration.ofSeconds(4))
 			.user("Reply with the single word: ready")
 			.call();
 		assertThat(next.completion().reason()).isEqualTo(AcpSchema.StopReason.END_TURN);
@@ -448,11 +444,11 @@ public abstract class AcpHarnessRuntimeContract {
 	void optionalSessionOperationsAreDeclared() {
 		AcpHarnessSessions sessions = client().sessions();
 
-		for (AcpHarnessSessions.Operation operation : AcpHarnessSessions.Operation.values()) {
+		for (SessionOperation operation : SessionOperation.values()) {
 			assertThat(sessions.supports(operation)).isNotNull();
 		}
 
-		if (sessions.supports(AcpHarnessSessions.Operation.LIST)) {
+		if (sessions.supports(SessionOperation.LIST)) {
 			assertThat(sessions.list()).isNotNull();
 		}
 		else {
@@ -460,7 +456,7 @@ public abstract class AcpHarnessRuntimeContract {
 				.hasMessageContaining("session/list");
 		}
 
-		if (!sessions.supports(AcpHarnessSessions.Operation.DELETE)) {
+		if (!sessions.supports(SessionOperation.DELETE)) {
 			assertThatThrownBy(() -> sessions.delete("no-such-session"))
 				.isInstanceOf(UnsupportedAcpHarnessOperationException.class);
 		}
@@ -502,7 +498,7 @@ public abstract class AcpHarnessRuntimeContract {
 	@DisplayName("a closed session loaded again is still the same conversation")
 	void loadingRestoresContext() {
 		AcpHarnessClient agent = client();
-		org.junit.jupiter.api.Assumptions.assumeTrue(agent.sessions().supports(AcpHarnessSessions.Operation.LOAD),
+		org.junit.jupiter.api.Assumptions.assumeTrue(agent.sessions().supports(SessionOperation.LOAD),
 				"this agent does not implement session/load");
 
 		agent.prompt()
@@ -538,7 +534,7 @@ public abstract class AcpHarnessRuntimeContract {
 	void forkingCopiesTheConversation() {
 		AcpHarnessClient agent = client();
 		AcpHarnessSessions sessions = agent.sessions();
-		org.junit.jupiter.api.Assumptions.assumeTrue(sessions.supports(AcpHarnessSessions.Operation.FORK),
+		org.junit.jupiter.api.Assumptions.assumeTrue(sessions.supports(SessionOperation.FORK),
 				"this agent does not implement session/fork");
 		agent.prompt()
 			.session("contract-fork")
@@ -553,7 +549,7 @@ public abstract class AcpHarnessRuntimeContract {
 				.call()
 				.content();
 			assertThat(recalled).contains("8675309");
-			if (sessions.supports(AcpHarnessSessions.Operation.DELETE)) {
+			if (sessions.supports(SessionOperation.DELETE)) {
 				sessions.delete(fork.sessionId());
 			}
 			else {

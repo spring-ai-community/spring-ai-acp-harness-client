@@ -7,11 +7,11 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springaicommunity.acp.harness.session.AcpHarnessSessions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
+import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
+import org.springaicommunity.acp.harness.protocol.SessionOperation;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
-import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -261,7 +261,7 @@ class GooseRuntimeTests {
 
 	@Test
 	void vouchesForTheForkGooseDoesNotAdvertise() {
-		assertThat(runtime.unadvertisedOperations()).containsExactly(AcpHarnessSessions.Operation.FORK);
+		assertThat(runtime.unadvertisedOperations()).containsExactly(SessionOperation.FORK);
 	}
 
 }
