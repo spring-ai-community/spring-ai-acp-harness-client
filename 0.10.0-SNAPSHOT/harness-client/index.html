@@ -1693,7 +1693,7 @@
 </tr>
 <tr>
 <td><code>options(…)</code></td>
-<td>Per-turn overrides of <code>timeout</code>, <code>model</code>, <code>mode</code> and <code>provider</code>, as an <code>AcpHarnessOptions</code> or a builder lambda.</td>
+<td>Overrides of <code>timeout</code>, <code>model</code>, <code>mode</code> and <code>provider</code> for this turn only, as an <code>AcpHarnessOptions</code> or a builder lambda. The session's next turn goes back to the client's settings or, for an option they leave unset, to what the agent had.</td>
 </tr>
 <tr>
 <td><code>principal(p)</code></td>

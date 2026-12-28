@@ -1447,6 +1447,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1497,7 +1508,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed" class="md-nav__link">
+  <a href="#fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1575,7 +1586,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_1" class="md-nav__link">
+  <a href="#fixed_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1625,7 +1636,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_2" class="md-nav__link">
+  <a href="#fixed_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1675,7 +1686,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_3" class="md-nav__link">
+  <a href="#fixed_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1714,7 +1725,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_4" class="md-nav__link">
+  <a href="#fixed_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1753,7 +1764,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_5" class="md-nav__link">
+  <a href="#fixed_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1803,7 +1814,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_6" class="md-nav__link">
+  <a href="#fixed_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -1959,6 +1970,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2009,7 +2031,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed" class="md-nav__link">
+  <a href="#fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2087,7 +2109,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_1" class="md-nav__link">
+  <a href="#fixed_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2137,7 +2159,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_2" class="md-nav__link">
+  <a href="#fixed_3" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2187,7 +2209,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_3" class="md-nav__link">
+  <a href="#fixed_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2226,7 +2248,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_4" class="md-nav__link">
+  <a href="#fixed_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2265,7 +2287,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_5" class="md-nav__link">
+  <a href="#fixed_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2315,7 +2337,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#fixed_6" class="md-nav__link">
+  <a href="#fixed_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2458,6 +2480,26 @@
   Goose answers <code>session/fork</code> without advertising it, so an adapter can now vouch for such an
   operation through <code>AcpHarnessRuntime.unadvertisedOperations()</code>.</li>
 </ul>
+<h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Security:</strong> <code>permissions.policy: allowlist</code> could be talked into approving a tool that was not on
+  the list. The tool's name was read from <code>rawInput</code>, which holds the call's arguments, so a call
+  with an argument <code>name: read_file</code> passed for <code>read_file</code>. It is now the <code>name</code> ACP has for it, or
+  for Goose its own <code>_meta</code> or title. An agent that names its tools only in <code>rawInput</code> has them
+  rejected. <code>ToolNames</code> is gone; <code>AcpHarnessRuntime.toolNameOf</code> answers with <code>name</code> by default.</li>
+<li><code>allowlist</code> now knows Goose's tools by name (<code>shell</code>, <code>inventory__lookup_part</code>). Goose
+  1.64 names a tool only in the call it announces before asking permission, so the request is now
+  read together with that call. An <code>allowed-tools</code> entry copied from the title Goose used to be
+  known by (<code>inventory: lookup part</code>) has to become the name (<code>inventory__lookup_part</code>).</li>
+<li>A turn refused because its session was busy, or still waiting for it, had already applied its own
+  <code>options(…)</code> to the turn that was running. So had <code>openSession(name)</code> on a session in use, which
+  now leaves the options of an open session alone.</li>
+<li>A turn's <code>options(…)</code> stayed in force for the session's later turns when the client's settings
+  left that option unset, while the session reported <code>NOT_REQUESTED</code>. The next turn now puts back
+  what the agent had.</li>
+<li>Output of a <code>terminal/*</code> command past its limit lost its end; it now loses its beginning, as ACP
+  has it. The limit counts bytes, and a character split between two reads is no longer garbled.</li>
+</ul>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
 <ul>
 <li>In a pool, <code>sessions().delete(id)</code> goes to the process that has the session open, and frees its
@@ -2525,7 +2567,7 @@
 <li><code>spring-ai-acp-harness-client-test</code> no longer depends on <code>acp-test</code>: <code>ScriptedAcpAgent</code> uses
     the in-process transport acp-core now ships, which also keeps Jackson 2 off its classpath.</li>
 </ul>
-<h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_1">Fixed<a class="headerlink" href="#fixed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>AcpHarnessEvent.ToolCallStarted</code> carries the status the agent announced the call with, so a
   call that is not running yet is no longer indistinguishable from one that is. ACP starts a
@@ -2582,7 +2624,7 @@
   goose 1.61.0 (from 1.57.0), codex-acp 2.12.0 (from 2.5.0) and OpenCode 2.4.1 (from 2.2.5).
   All three passed their live contract suites at these versions.</li>
 </ul>
-<h3 id="fixed_1">Fixed<a class="headerlink" href="#fixed_1" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_2">Fixed<a class="headerlink" href="#fixed_2" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A turn in which OpenCode started a subagent put the subagent's own words ahead of the agent's
   answer ("PONGThe subagent replied: PONG"). OpenCode 2.2.7 and 2.3.0 stream a subagent's
@@ -2645,7 +2687,7 @@
 <li><code>AcpHarnessTurn</code> now releases the session's turn permit itself, when the agent is done with the
   session, so a caller of <code>AcpHarnessTurn.prompt</code> acquires it and no longer releases it.</li>
 </ul>
-<h3 id="fixed_2">Fixed<a class="headerlink" href="#fixed_2" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_3">Fixed<a class="headerlink" href="#fixed_3" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A supervised agent (<code>serve.transport: websocket</code>) that failed to become ready was restarted by
   its own exit. After a start that failed, the supervisor went on spawning the agent in the
@@ -2809,7 +2851,7 @@
   requests, so one caller sending overlapping turns to one session could stall every other user's
   agent.</li>
 </ul>
-<h3 id="fixed_3">Fixed<a class="headerlink" href="#fixed_3" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_4">Fixed<a class="headerlink" href="#fixed_4" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A new session that failed while being configured, such as an unsupported model with
   <code>on-unsupported: fail</code>, stayed open on the agent until <code>session-ttl</code>, with its MCP route still
@@ -2886,7 +2928,7 @@
   Boot now loads the file as ordinary configuration, so its keys miss <code>spring.acp</code> and are
   silently ignored: add <code>acp:</code> to the import.</li>
 </ul>
-<h3 id="fixed_4">Fixed<a class="headerlink" href="#fixed_4" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_5">Fixed<a class="headerlink" href="#fixed_5" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>spring-ai-acp-harness-client-mcp-oauth</code>: a sign-in that had lapsed — its refresh token no
   longer honoured — was never cleared, so the user was never asked to sign in again and every
@@ -2909,7 +2951,7 @@
   itself. Jackson's annotations (<code>com.fasterxml.jackson.annotation</code>) are unchanged.</li>
 <li>Spring Boot 4.1.1, which brings Jackson 3.1.5, the version the SDK is built against.</li>
 </ul>
-<h3 id="fixed_5">Fixed<a class="headerlink" href="#fixed_5" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_6">Fixed<a class="headerlink" href="#fixed_6" title="Permanent link">&para;</a></h3>
 <ul>
 <li>With <code>goose serve</code>, an answer to the agent (a permission decision, a file read, a terminal
   result) could be dropped when it was sent at the same moment as a new request, leaving that
@@ -2956,7 +2998,7 @@
   declared <code>new AcpProperties()</code> as a bean registers it with
   <code>@EnableConfigurationProperties(AcpProperties.class)</code> instead.</li>
 </ul>
-<h3 id="fixed_6">Fixed<a class="headerlink" href="#fixed_6" title="Permanent link">&para;</a></h3>
+<h3 id="fixed_7">Fixed<a class="headerlink" href="#fixed_7" title="Permanent link">&para;</a></h3>
 <ul>
 <li>OpenCode sessions no longer call MCP servers as another user, or through a closed session's
   route. OpenCode keeps one MCP client per server name for its whole process, replaced by each

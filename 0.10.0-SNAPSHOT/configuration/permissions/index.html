@@ -1610,7 +1610,7 @@
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">        </span><span class="nt">permissions</span><span class="p">:</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">          </span><span class="nt">policy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">allowlist</span><span class="w">          </span><span class="c1"># deny (default) | allowlist | auto-approve | ask</span>
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">          </span><span class="nt">allowed-tools</span><span class="p">:</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">developer__text_editor</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">edit</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">inventory__lookup_part</span>
 </span></code></pre></div>
 <table>
@@ -1640,6 +1640,7 @@
 </tbody>
 </table>
 <p>To find the names an agent reports, run once with <code>logging.level.org.springaicommunity.acp.harness: DEBUG</code> and read them off the permission requests.</p>
+<p>The name is the one the agent gives the tool, in the request or in the tool call it announced just before, and never anything in <code>rawInput</code>: those are the call's arguments, which the model chooses. Goose names its built-in developer tools plainly (<code>shell</code>, <code>edit</code>) and other extensions' tools <code>extension__tool</code> (<code>inventory__lookup_part</code>). A request from one of Goose's subagents has only a title (<code>shell · ls -la</code>), so <code>allowlist</code> rejects it. An agent that names its tools nowhere has every request rejected.</p>
 <h2 id="mode-decides-whether-the-question-is-asked">Mode decides whether the question is asked<a class="headerlink" href="#mode-decides-whether-the-question-is-asked" title="Permanent link">&para;</a></h2>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
