@@ -8,12 +8,10 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.ConfigResolver;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
@@ -142,7 +140,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 
 	@Override
 	public PromptSpec prompt() {
-		return new DefaultPromptSpec();
+		return new PromptRequest.Builder(new Turns(), this::currentPrincipal);
 	}
 
 	@Override
@@ -190,70 +188,16 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 		return settings.mcp().principals().current();
 	}
 
-	private final class DefaultPromptSpec implements PromptSpec {
-
-		private final StringBuilder text = new StringBuilder();
-
-		private @Nullable String sessionName;
-
-		private AcpHarnessOptions options = AcpHarnessOptions.none();
-
-		private @Nullable SessionPrincipal principal;
-
-		private @Nullable Duration busyWait;
+	/** Runs each prompt as a turn on this connection. */
+	private final class Turns implements PromptRequest.Runner {
 
 		@Override
-		public PromptSpec session(String name) {
-			this.sessionName = name;
-			return this;
-		}
-
-		@Override
-		public PromptSpec principal(@Nullable SessionPrincipal principal) {
-			this.principal = principal;
-			return this;
-		}
-
-		@Override
-		public PromptSpec waitIfBusy(@Nullable Duration wait) {
-			if (wait != null && wait.isNegative()) {
-				throw new IllegalArgumentException("wait must not be negative but was " + wait);
-			}
-			this.busyWait = wait;
-			return this;
-		}
-
-		@Override
-		public PromptSpec user(String content) {
-			if (content != null && !content.isEmpty()) {
-				if (!text.isEmpty()) {
-					text.append('\n');
-				}
-				text.append(content);
-			}
-			return this;
-		}
-
-		@Override
-		public PromptSpec options(@Nullable AcpHarnessOptions options) {
-			this.options = options == null ? AcpHarnessOptions.none() : options;
-			return this;
-		}
-
-		@Override
-		public PromptSpec options(Consumer<AcpHarnessOptions.Builder> customizer) {
-			AcpHarnessOptions.Builder builder = AcpHarnessOptions.builder();
-			customizer.accept(builder);
-			return options(builder.build());
-		}
-
-		@Override
-		public AcpHarnessResponse call() {
+		public AcpHarnessResponse call(PromptRequest request) {
 			StringBuilder content = new StringBuilder();
 			AtomicReference<AcpHarnessEvent.Completed> completion = new AtomicReference<>();
 			AtomicReference<Throwable> failure = new AtomicReference<>();
 
-			stream().events().doOnNext(event -> {
+			stream(request).events().doOnNext(event -> {
 				switch (event) {
 					case AcpHarnessEvent.Text t -> content.append(t.text());
 					case AcpHarnessEvent.Completed c -> completion.set(c);
@@ -274,22 +218,18 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 		}
 
 		@Override
-		public AcpHarnessStream stream() {
-			if (text.isEmpty()) {
-				throw new IllegalStateException("prompt is empty; call user(...) before call() or stream()");
-			}
-			AcpHarnessSettings effective = settings.merge(options);
-			// Resolved now, on the caller's thread, not inside the deferred turn below.
-			SessionPrincipal owner = principal != null ? principal : currentPrincipal();
-			String named = sessionName;
+		public AcpHarnessStream stream(PromptRequest request) {
+			AcpHarnessSettings effective = settings.merge(request.options());
+			String named = request.sessionName();
 			boolean ephemeral = named == null;
+			Duration busyWait = request.busyWait();
 			Duration wait = busyWait != null ? busyWait : effective.timeout();
-			List<AcpSchema.ContentBlock> prompt = List.of(new AcpSchema.TextContent(text.toString()));
+			List<AcpSchema.ContentBlock> prompt = List.of(new AcpSchema.TextContent(request.text()));
 
 			Flux<AcpHarnessEvent> events = Flux.defer(() -> {
 				// Named per subscription, so subscribing twice is two throwaway turns.
 				String name = named != null ? named : "turn-" + UUID.randomUUID();
-				SessionLifecycle.Opened opened = lifecycle.resolve(name, effective, owner);
+				SessionLifecycle.Opened opened = lifecycle.resolve(name, effective, request.principal());
 				AcpHarnessSession session = opened.session();
 				try {
 					beginTurn(session, wait);

@@ -2,28 +2,18 @@ package org.springaicommunity.acp.harness.client;
 
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springaicommunity.acp.harness.client.SessionPlacement.Lease;
 import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
-import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 import org.springaicommunity.acp.harness.observation.AcpHarnessObservations;
 import org.springaicommunity.acp.harness.protocol.AcpProtocol;
@@ -74,8 +64,6 @@ import reactor.core.publisher.Flux;
  */
 public final class AcpHarnessClientPool implements AcpHarnessClient {
 
-	private static final Logger logger = LoggerFactory.getLogger(AcpHarnessClientPool.class);
-
 	/**
 	 * Sweeping four times per TTL means an evicted session is at most a quarter-TTL late.
 	 */
@@ -85,34 +73,13 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 
 	private final String runtimeId;
 
-	private final PoolSettings pool;
-
-	private final Supplier<AcpHarnessClient> connect;
-
 	/**
 	 * Asked eagerly, on the caller's thread, since connections are chosen later on
 	 * subscription.
 	 */
 	private final SessionPrincipalResolver principals;
 
-	private final McpScope mcpScope;
-
-	/**
-	 * Held while a session is placed under {@link McpScope#PROCESS}, so two principals
-	 * cannot both claim the same idle process.
-	 */
-	private final Object placement = new Object();
-
-	private final List<Slot> slots;
-
-	/** Which connection owns a given session name. The stickiness rule, made concrete. */
-	private final Map<String, Slot> assignment = new ConcurrentHashMap<>();
-
-	/**
-	 * Names whose session was already missing at the previous sweep. See
-	 * {@link #sweep()}.
-	 */
-	private final Set<String> missedLastSweep = ConcurrentHashMap.newKeySet();
+	private final SessionPlacement placement;
 
 	private final ScheduledExecutorService sweeper;
 
@@ -148,21 +115,17 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 	public AcpHarnessClientPool(String runtimeId, AcpHarnessSettings settings, Supplier<AcpHarnessClient> connect,
 			@Nullable McpScope mcpScope) {
 		this.runtimeId = runtimeId;
-		this.mcpScope = mcpScope == null ? McpScope.SESSION : mcpScope;
-		this.pool = settings.pool();
-		this.connect = connect;
 		this.principals = settings.mcp().principals();
-		this.slots = new ArrayList<>(pool.maxProcesses());
-		for (int i = 0; i < pool.maxProcesses(); i++) {
-			slots.add(new Slot(i));
-		}
+		this.placement = new SessionPlacement(runtimeId, settings.pool(),
+				mcpScope == null ? McpScope.SESSION : mcpScope, connect, this::requireOpen);
 		this.sweeper = Executors.newSingleThreadScheduledExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "acp-pool-" + runtimeId);
 			thread.setDaemon(true);
 			return thread;
 		});
 		long interval = Math.min(settings.sessionTtl().toMillis() / SWEEPS_PER_TTL, MAX_SWEEP_INTERVAL.toMillis());
-		this.sweeper.scheduleWithFixedDelay(this::sweep, interval, Math.max(interval, 1000L), TimeUnit.MILLISECONDS);
+		this.sweeper.scheduleWithFixedDelay(placement::sweep, interval, Math.max(interval, 1000L),
+				TimeUnit.MILLISECONDS);
 	}
 
 	@Override
@@ -180,12 +143,16 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 	 */
 	@Override
 	public @Nullable AcpHarnessInfo harnessInfo() {
-		return connected().map(AcpHarnessClient::harnessInfo).filter(Objects::nonNull).findFirst().orElse(null);
+		return placement.connected()
+			.map(AcpHarnessClient::harnessInfo)
+			.filter(Objects::nonNull)
+			.findFirst()
+			.orElse(null);
 	}
 
 	@Override
 	public boolean isAlive() {
-		return !closed.get() && slots.stream().anyMatch(slot -> !slot.exhausted());
+		return !closed.get() && placement.usable();
 	}
 
 	/**
@@ -198,12 +165,12 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 	 */
 	@Override
 	public int protocolVersion() {
-		return connected().findFirst().map(AcpHarnessClient::protocolVersion).orElse(AcpProtocol.V1);
+		return placement.connected().findFirst().map(AcpHarnessClient::protocolVersion).orElse(AcpProtocol.V1);
 	}
 
 	@Override
 	public PromptSpec prompt() {
-		return new PooledPromptSpec();
+		return new PromptRequest.Builder(new PooledTurns(), this::currentPrincipal);
 	}
 
 	@Override
@@ -222,8 +189,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 
 	@Override
 	public @Nullable AcpHarnessSession session(String name) {
-		Slot slot = assignment.get(name);
-		AcpHarnessClient client = slot == null ? null : slot.connected();
+		AcpHarnessClient client = placement.find(name);
 		return client == null ? null : client.session(name);
 	}
 
@@ -243,8 +209,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 	 */
 	@Override
 	public Flux<AcpHarnessEvent> unprompted(String name, @Nullable SessionPrincipal principal) {
-		Slot slot = assignment.get(name);
-		AcpHarnessClient client = slot == null ? null : slot.connected();
+		AcpHarnessClient client = placement.find(name);
 		if (client == null) {
 			throw new IllegalStateException(
 					"No session named '" + name + "' is open; open it, or run a turn in it, before listening to it");
@@ -254,7 +219,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 
 	@Override
 	public void evictIdleSessions() {
-		sweep();
+		placement.sweep();
 	}
 
 	@Override
@@ -263,238 +228,27 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 			return;
 		}
 		sweeper.shutdownNow();
-		assignment.clear();
-		slots.forEach(Slot::discard);
+		placement.close();
 	}
 
 	/** How many connections are currently open. Exposed for tests and diagnostics. */
 	public int openConnections() {
-		return (int) connected().count();
+		return (int) placement.connected().count();
 	}
 
-	/**
-	 * Closes idle sessions and forgets the names that held them.
-	 *
-	 * <p>
-	 * A name is only forgotten after it has been missing across <em>two</em> sweeps, and
-	 * that is not caution for its own sake. Assigning a name and opening its session are
-	 * two steps, and a sweep landing between them would see a name whose session does not
-	 * exist yet, forget the assignment, and send the very next call to whichever
-	 * connection is now least loaded — the duplicate-conversation failure again, arriving
-	 * only under timing. Two sweeps are minutes apart, which no session-open is.
-	 *
-	 * <p>
-	 * Forgetting at all is about the map's size rather than the pool's capacity: load is
-	 * counted from the sessions a connection actually holds, so a stale entry costs one
-	 * map entry and nothing else.
-	 */
-	private void sweep() {
-		try {
-			connected().forEach(AcpHarnessClient::evictIdleSessions);
-			assignment.entrySet().removeIf(entry -> gone(entry) && !missedLastSweep.add(entry.getKey()));
-			missedLastSweep.retainAll(assignment.keySet());
-		}
-		catch (RuntimeException ex) {
-			logger.debug("Idle session sweep failed", ex);
-		}
-	}
-
-	/** Whether the connection that owns this name no longer has its session. */
-	private static boolean gone(Map.Entry<String, Slot> entry) {
-		AcpHarnessClient client = entry.getValue().connected();
-		return client == null || client.session(entry.getKey()) == null;
-	}
-
-	/**
-	 * The connection that owns {@code name}, assigning one if this is the first time.
-	 *
-	 * <p>
-	 * The re-assertion afterwards is not belt and braces. Replacing a dead connection
-	 * releases every name that was assigned to it, including this one, and without
-	 * putting it back the very next call would assign the name afresh — to whichever
-	 * connection is now least loaded, which is precisely <em>not</em> the one that just
-	 * opened the session. The conversation would then exist twice, on two processes,
-	 * under one name.
-	 */
 	private AcpHarnessClient clientFor(String name, @Nullable SessionPrincipal principal) {
 		requireOpen();
-		if (mcpScope == McpScope.PROCESS) {
-			Slot slot;
-			synchronized (placement) {
-				slot = assignment.get(name);
-				if (slot == null) {
-					slot = placeFor(principal);
-					assignment.put(name, slot);
-				}
-			}
-			AcpHarnessClient client = slot.client();
-			assignment.putIfAbsent(name, slot);
-			return client;
-		}
-		Slot slot = assignment.computeIfAbsent(name, n -> leastLoaded());
-		AcpHarnessClient client = slot.client();
-		assignment.putIfAbsent(name, slot);
-		return client;
+		return placement.named(name, principal);
 	}
 
-	/**
-	 * The connection an unnamed, throwaway turn should run on, and what to run when the
-	 * turn is over.
-	 *
-	 * <p>
-	 * Under {@link McpScope#PROCESS} the turn holds its process for its whole length: it
-	 * takes no name, so without the hold the process would look idle to a second
-	 * principal, who would restart it mid-turn.
-	 */
-	private Lease leaseForEphemeral(@Nullable SessionPrincipal principal) {
-		requireOpen();
-		if (mcpScope != McpScope.PROCESS) {
-			return new Lease(leastLoaded().client(), () -> {
-			});
-		}
-		Slot slot;
-		synchronized (placement) {
-			slot = placeFor(principal);
-			slot.ephemeral.incrementAndGet();
-		}
-		try {
-			return new Lease(slot.client(), slot.ephemeral::decrementAndGet);
-		}
-		catch (RuntimeException ex) {
-			slot.ephemeral.decrementAndGet();
-			throw ex;
-		}
-	}
-
-	/**
-	 * The connection for a session of {@code principal}'s, under
-	 * {@link McpScope#PROCESS}: the least loaded of those already serving them, else an
-	 * idle one, restarted first if it last served someone else. Called holding
-	 * {@link #placement}.
-	 *
-	 * <p>
-	 * The restart is not counted against {@code max-restarts}: nothing failed.
-	 */
-	private Slot placeFor(@Nullable SessionPrincipal principal) {
-		Served who = new Served(principal);
-		Slot slot = placeOrNull(who);
-		if (slot == null) {
-			sweep();
-			slot = placeOrNull(who);
-		}
-		if (slot == null) {
-			throw new AcpHarnessCapacityException("Runtime '" + runtimeId
-					+ "' shares MCP servers across the sessions of "
-					+ "a process, so each process serves one user at a time, and all " + pool.maxProcesses()
-					+ " are serving others; close some sessions, or raise spring.ai.acp.harness.pool.max-processes");
-		}
-		if (slot.owner != null && !slot.owner.equals(who)) {
-			logger.debug("Restarting connection {} to runtime '{}' before it serves another principal", slot.index,
-					runtimeId);
-			slot.recycle();
-		}
-		slot.owner = who;
-		return slot;
-	}
-
-	private @Nullable Slot placeOrNull(Served who) {
-		Slot best = null;
-		int bestLoad = Integer.MAX_VALUE;
-		for (Slot slot : slots) {
-			if (slot.exhausted() || slot.owner == null || !slot.owner.equals(who)) {
-				continue;
-			}
-			int load = slot.load();
-			if (load < pool.maxSessionsPerProcess() && load < bestLoad) {
-				best = slot;
-				bestLoad = load;
-			}
-		}
-		if (best != null) {
-			return best;
-		}
-		Slot idle = null;
-		for (Slot slot : slots) {
-			if (slot.exhausted() || !idle(slot)) {
-				continue;
-			}
-			if (slot.owner == null) {
-				return slot;
-			}
-			if (idle == null) {
-				idle = slot;
-			}
-		}
-		return idle;
-	}
-
-	/** Holding no session, no name and no turn: free to serve another principal. */
-	private boolean idle(Slot slot) {
-		return slot.ephemeral.get() == 0 && !assignment.containsValue(slot) && slot.load() == 0;
-	}
-
-	/**
-	 * The connection holding the fewest sessions.
-	 *
-	 * <p>
-	 * Counting open sessions rather than assigned names is what makes throwaway turns
-	 * count: they never take a name, but they do occupy the agent for the length of a
-	 * turn, and a pool that ignored them would send every one of them to the same
-	 * process.
-	 */
-	private Slot leastLoaded() {
-		Slot best = null;
-		int bestLoad = Integer.MAX_VALUE;
-		for (Slot slot : slots) {
-			if (slot.exhausted()) {
-				continue;
-			}
-			int load = slot.load();
-			if (load < bestLoad) {
-				best = slot;
-				bestLoad = load;
-			}
-		}
-		if (best == null) {
-			throw new AcpHarnessClientException("Every connection to runtime '" + runtimeId
-					+ "' has exhausted its restart budget of " + pool.maxRestarts());
-		}
-		if (bestLoad >= pool.maxSessionsPerProcess()) {
-			// The least loaded is full, so all of them are. One sweep, then say so
-			// plainly.
-			sweep();
-			if (best.load() >= pool.maxSessionsPerProcess()) {
-				throw new AcpHarnessCapacityException("Runtime '" + runtimeId + "' is holding its maximum of "
-						+ pool.capacity() + " sessions (" + pool.maxProcesses() + " process(es) × "
-						+ pool.maxSessionsPerProcess() + "); close some, or raise spring.ai.acp.harness.pool");
-			}
-		}
-		return best;
-	}
-
-	private Stream<AcpHarnessClient> connected() {
-		return slots.stream().map(Slot::connected).filter(Objects::nonNull);
-	}
-
-	/**
-	 * Who a connection serves under {@link McpScope#PROCESS}: a principal, or nobody. A
-	 * record so that nobody compares equal to nobody and unequal to everyone else.
-	 */
-	private record Served(@Nullable SessionPrincipal principal) {
-	}
-
-	/**
-	 * Any usable connection, for the operations that are not about one session in
-	 * particular.
-	 */
 	private AcpHarnessClient any() {
 		requireOpen();
-		return connected().findFirst().orElseGet(() -> leastLoaded().client());
+		return placement.any();
 	}
 
 	/**
-	 * Checked before any pool state is touched, and again by {@link Slot#client()} for a
-	 * close that arrives after this.
+	 * Checked before any pool state is touched, and again by
+	 * {@link PooledConnection#client()} for a close that arrives after this.
 	 */
 	private void requireOpen() {
 		if (closed.get()) {
@@ -502,232 +256,46 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 		}
 	}
 
-	/**
-	 * One connection's worth of the pool: at most one live {@link AcpHarnessClient}, and
-	 * the budget for replacing it.
-	 */
-	private final class Slot {
+	/** Runs each prompt on the connection its session belongs to. */
+	private final class PooledTurns implements PromptRequest.Runner {
 
-		private final int index;
-
-		private final Object lock = new Object();
-
-		/**
-		 * Atomic because {@link AcpHarnessClientPool#close()} takes it without
-		 * {@link #lock}: see {@link #client()}.
-		 */
-		private final AtomicReference<@Nullable AcpHarnessClient> client = new AtomicReference<>();
-
-		private int restarts;
-
-		/**
-		 * Under {@link McpScope#PROCESS}, the principal this connection serves or last
-		 * served; null before its first session. Read and written holding
-		 * {@link #placement}.
-		 */
-		private @Nullable Served owner;
-
-		/** Unnamed turns in flight, under {@link McpScope#PROCESS}. */
-		private final AtomicInteger ephemeral = new AtomicInteger();
-
-		private Slot(int index) {
-			this.index = index;
-		}
-
-		/** The live connection, or null when none is open. */
-		private @Nullable AcpHarnessClient connected() {
-			return client.get();
-		}
-
-		private int load() {
-			AcpHarnessClient current = client.get();
-			return current == null ? 0 : current.sessions().open().size();
-		}
-
-		private boolean exhausted() {
-			return restarts > pool.maxRestarts();
-		}
-
-		/**
-		 * The live connection, building or rebuilding it as needed.
-		 *
-		 * <p>
-		 * Under a lock because two threads finding a dead connection at the same moment
-		 * would otherwise start two agents and keep one, and the one they discarded would
-		 * be a process nobody closes.
-		 *
-		 * <p>
-		 * Closing the pool does not take that lock, so shutdown never waits on an agent
-		 * that is slow to start. Instead the pool sets {@code closed} and then takes the
-		 * connection, while this publishes the connection and then checks {@code closed}.
-		 * At least one of them sees the other, and because taking is an atomic swap,
-		 * exactly one of them ends up holding the connection to close.
-		 */
-		private AcpHarnessClient client() {
-			synchronized (lock) {
-				requireOpen();
-				AcpHarnessClient current = client.get();
-				if (current != null && current.isAlive()) {
-					return current;
-				}
-				if (current != null) {
-					logger.warn("Connection {} to runtime '{}' is no longer alive; replacing it", index, runtimeId);
-					discard();
-					restarts++;
-					if (exhausted()) {
-						throw new AcpHarnessClientException("Connection " + index + " to runtime '" + runtimeId
-								+ "' has been replaced " + pool.maxRestarts() + " times and is being left down");
-					}
-				}
-				AcpHarnessClient connected = connect.get();
-				client.set(connected);
-				if (closed.get()) {
-					discard();
-					requireOpen();
-				}
-				return connected;
-			}
-		}
-
-		/**
-		 * Closes the connection so the next use starts a fresh agent, without spending
-		 * the restart budget.
-		 */
-		private void recycle() {
-			synchronized (lock) {
-				discard();
-			}
-		}
-
-		private void discard() {
-			AcpHarnessClient current = client.getAndSet(null);
-			if (current == null) {
-				return;
-			}
-			assignment.values().removeIf(slot -> slot == this);
+		@Override
+		public AcpHarnessResponse call(PromptRequest request) {
+			Lease lease = lease(request);
 			try {
-				current.close();
-			}
-			catch (RuntimeException ex) {
-				logger.debug("Closing connection {} to runtime '{}' failed", index, runtimeId, ex);
-			}
-		}
-
-	}
-
-	/**
-	 * Buffers a prompt until it is run, because the connection cannot be chosen before
-	 * the session name is known and {@code session(...)} may be called after
-	 * {@code prompt()}.
-	 */
-	private final class PooledPromptSpec implements PromptSpec {
-
-		private final List<String> text = new ArrayList<>();
-
-		private @Nullable String sessionName;
-
-		private AcpHarnessOptions options = AcpHarnessOptions.none();
-
-		private @Nullable SessionPrincipal principal;
-
-		private @Nullable Duration busyWait;
-
-		@Override
-		public PromptSpec session(String name) {
-			this.sessionName = name;
-			return this;
-		}
-
-		@Override
-		public PromptSpec principal(@Nullable SessionPrincipal principal) {
-			this.principal = principal;
-			return this;
-		}
-
-		@Override
-		public PromptSpec waitIfBusy(@Nullable Duration wait) {
-			if (wait != null && wait.isNegative()) {
-				throw new IllegalArgumentException("wait must not be negative but was " + wait);
-			}
-			this.busyWait = wait;
-			return this;
-		}
-
-		@Override
-		public PromptSpec user(String content) {
-			text.add(content);
-			return this;
-		}
-
-		@Override
-		public PromptSpec options(@Nullable AcpHarnessOptions options) {
-			this.options = options == null ? AcpHarnessOptions.none() : options;
-			return this;
-		}
-
-		@Override
-		public PromptSpec options(Consumer<AcpHarnessOptions.Builder> customizer) {
-			AcpHarnessOptions.Builder builder = AcpHarnessOptions.builder();
-			customizer.accept(builder);
-			return options(builder.build());
-		}
-
-		@Override
-		public AcpHarnessResponse call() {
-			SessionPrincipal owner = owner();
-			Lease lease = lease(owner);
-			try {
-				return delegate(lease.client(), owner).call();
+				return request.on(lease.client()).call();
 			}
 			finally {
 				lease.release().run();
 			}
 		}
 
+		/**
+		 * Deferred so that choosing the connection, like everything else about the turn,
+		 * happens on subscription rather than when the stream was described.
+		 */
 		@Override
-		public AcpHarnessStream stream() {
-			// Deferred so that choosing the connection, like everything else about the
-			// turn, happens
-			// on subscription rather than when the stream was described. The principal is
-			// the
-			// exception: it is read now, on the caller's thread, and carried in.
-			SessionPrincipal owner = owner();
+		public AcpHarnessStream stream(PromptRequest request) {
 			return () -> Flux.defer(() -> {
-				Lease lease = lease(owner);
-				Flux<AcpHarnessEvent> events;
+				Lease lease = lease(request);
 				try {
-					events = delegate(lease.client(), owner).stream().events();
+					return request.on(lease.client()).stream().events().doFinally(signal -> lease.release().run());
 				}
 				catch (RuntimeException ex) {
 					lease.release().run();
 					throw ex;
 				}
-				return events.doFinally(signal -> lease.release().run());
 			});
 		}
 
-		private @Nullable SessionPrincipal owner() {
-			return principal != null ? principal : currentPrincipal();
+		private Lease lease(PromptRequest request) {
+			requireOpen();
+			String name = request.sessionName();
+			return name == null ? placement.unnamed(request.principal())
+					: new Lease(placement.named(name, request.principal()), () -> {
+					});
 		}
 
-		private Lease lease(@Nullable SessionPrincipal owner) {
-			return sessionName == null ? leaseForEphemeral(owner) : new Lease(clientFor(sessionName, owner), () -> {
-			});
-		}
-
-		private PromptSpec delegate(AcpHarnessClient client, @Nullable SessionPrincipal owner) {
-			PromptSpec spec = client.prompt().principal(owner).waitIfBusy(busyWait);
-			if (sessionName != null) {
-				spec = spec.session(sessionName);
-			}
-			text.forEach(spec::user);
-			return spec.options(options);
-		}
-
-	}
-
-	/** A connection chosen for one turn, and what to run once the turn is over. */
-	private record Lease(AcpHarnessClient client, Runnable release) {
 	}
 
 	/** Session operations across every connection in the pool. */
@@ -769,36 +337,18 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 		}
 
 		/**
-		 * On the connection that has the source open, however busy the others are: the
-		 * conversation to copy is in that process, up to the turn it may be running.
+		 * In the process that has the source open: see {@link SessionPlacement#beside}.
 		 */
 		@Override
 		public AcpHarnessSession fork(String source, String name, @Nullable SessionPrincipal principal,
 				AcpHarnessOptions options) {
 			requireOpen();
-			AcpHarnessClient client;
-			synchronized (placement) {
-				Slot slot = assignment.get(source);
-				client = slot == null ? null : slot.connected();
-				if (slot == null || client == null || !client.isAlive() || client.session(source) == null) {
-					throw new IllegalStateException("Session '" + source + "' is not open, so it cannot be forked");
-				}
-				if (slot.load() >= pool.maxSessionsPerProcess()) {
-					throw new AcpHarnessCapacityException("The process holding session '" + source
-							+ "' has its maximum of " + pool.maxSessionsPerProcess()
-							+ " sessions, and a fork must share it; close some, or raise "
-							+ "spring.ai.acp.harness.pool.max-sessions-per-process");
-				}
-				if (assignment.putIfAbsent(name, slot) != null) {
-					throw new IllegalStateException(
-							"Session '" + name + "' is already open; choose another name for the fork");
-				}
-			}
+			AcpHarnessClient client = placement.beside(source, name);
 			try {
 				return client.sessions().fork(source, name, principal, options);
 			}
 			catch (RuntimeException ex) {
-				assignment.remove(name);
+				placement.release(name);
 				throw ex;
 			}
 		}
@@ -813,20 +363,18 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 				.filter(session -> session.sessionId().equals(sessionId))
 				.findFirst()
 				.orElse(null);
-			Slot slot = held == null ? null : assignment.get(held.name());
-			AcpHarnessClient client = slot == null ? null : slot.connected();
+			AcpHarnessClient client = held == null ? null : placement.find(held.name());
 			if (held == null || client == null) {
 				any().sessions().delete(sessionId);
 				return;
 			}
 			client.sessions().delete(sessionId);
-			assignment.remove(held.name(), slot);
+			placement.release(held.name());
 		}
 
 		@Override
 		public void close(String name) {
-			Slot slot = assignment.remove(name);
-			AcpHarnessClient client = slot == null ? null : slot.connected();
+			AcpHarnessClient client = placement.release(name);
 			if (client != null) {
 				client.sessions().close(name);
 			}
@@ -834,7 +382,7 @@ public final class AcpHarnessClientPool implements AcpHarnessClient {
 
 		@Override
 		public List<AcpHarnessSession> open() {
-			return connected().flatMap(client -> client.sessions().open().stream()).toList();
+			return placement.connected().flatMap(client -> client.sessions().open().stream()).toList();
 		}
 
 		@Override
