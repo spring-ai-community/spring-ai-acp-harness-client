@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.AdvertisedSessionConfig;
+import org.springaicommunity.acp.harness.config.OriginalValue;
 import org.springaicommunity.acp.harness.config.SessionConfiguration;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
 
@@ -44,6 +45,8 @@ public final class AcpHarnessSession {
 
 	private final AtomicReference<SessionConfiguration> configuration = new AtomicReference<>(
 			SessionConfiguration.empty());
+
+	private final AtomicReference<List<OriginalValue>> originals = new AtomicReference<>(List.of());
 
 	private final @Nullable SessionPrincipal principal;
 
@@ -161,6 +164,18 @@ public final class AcpHarnessSession {
 
 	public void configuration(@Nullable SessionConfiguration resolved) {
 		configuration.set(resolved == null ? SessionConfiguration.empty() : resolved);
+	}
+
+	/**
+	 * What the options this client has set were before it set them, so that a turn's own
+	 * options can be undone for the next turn. Kept by {@code ConfigResolver}.
+	 */
+	public List<OriginalValue> originals() {
+		return originals.get();
+	}
+
+	public void originals(List<OriginalValue> values) {
+		originals.set(List.copyOf(values));
 	}
 
 	/**

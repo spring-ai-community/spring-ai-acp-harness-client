@@ -175,6 +175,9 @@ public final class DefaultAcpHarnessSessions implements AcpHarnessSessions {
 		try {
 			AcpHarnessSession fork = registry.adopt(name, response.sessionId(), principal, grant::close);
 			fork.advertised(AdvertisedSessionConfig.of(response.configOptions(), response.modes()));
+			// The copy starts in whatever mode the source's last turn asked for, and has
+			// the same way back.
+			fork.originals(original.originals());
 			configure.accept(fork, settings.merge(options));
 			logger.debug("Forked session '{}' into '{}' as {}", source, name, response.sessionId());
 			return fork;

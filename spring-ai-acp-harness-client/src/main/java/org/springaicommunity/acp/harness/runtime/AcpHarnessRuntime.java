@@ -75,13 +75,23 @@ public interface AcpHarnessRuntime {
 	 * Names the tool behind a permission request, when the agent makes that knowable.
 	 *
 	 * <p>
-	 * ACP has no required field for this: {@code toolCall.title} is prose meant for
-	 * humans, and agents that expose a stable identifier do so in their own
-	 * {@code _meta}. A runtime that cannot answer returns null, and an allowlist policy
-	 * then rejects the request rather than guessing.
+	 * The answer is ACP's own optional {@code toolCall.name}, or null, on which an
+	 * allowlist policy rejects the request rather than guessing. An adapter overrides
+	 * this for an agent that names its tools somewhere else, such as {@code _meta}.
+	 *
+	 * <p>
+	 * A field the request left out is filled in from the {@code tool_call} the agent
+	 * announced under the same id, so either may be where the name comes from.
+	 *
+	 * <p>
+	 * Never answer from {@code rawInput}: it holds the arguments the model chose for the
+	 * call, so a tool that takes a {@code name} would let the model pick the name the
+	 * allowlist sees. {@code title} is prose for a person, and usable only where the
+	 * adapter knows the arguments cannot make one tool's title read as another's name.
 	 */
 	default @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		return null;
+		String name = toolCall == null ? null : toolCall.name();
+		return name == null || name.isBlank() ? null : name;
 	}
 
 	/**

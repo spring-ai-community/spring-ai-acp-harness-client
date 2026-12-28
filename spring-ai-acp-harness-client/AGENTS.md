@@ -38,6 +38,10 @@ Non-obvious design points of the core library. The repository-wide guidance is i
   bean fails at startup. A turn that ends early withdraws its open questions
   (`PendingPermissions`): the agent is answered `cancelled`, as ACP requires, the prompt's
   thread is interrupted, and a late answer is discarded.
+- **A tool's name never comes from `rawInput`.** Those are the call's arguments, so the model could
+  pick the name `allowlist` sees. `AcpHarnessRuntime.toolNameOf` reads ACP's `name` (goose: `_meta`),
+  and `AnnouncedToolCalls` first fills in what a permission request left out from the `tool_call` of
+  the same id: goose 1.64 names the tool only there. Confirmed live against 1.64.0.
 - **A cancelled or timed-out turn keeps its session until the agent answers the prompt.** ACP
   lets the agent send updates after `session/cancel` until then, and goose, Codex and OpenCode
   all do. `AcpHarnessTurn` drops them and releases the router registration and the turn permit

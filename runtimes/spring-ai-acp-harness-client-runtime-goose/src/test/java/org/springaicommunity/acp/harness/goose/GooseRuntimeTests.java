@@ -169,15 +169,26 @@ class GooseRuntimeTests {
 	}
 
 	@Test
-	void theToolNameComesFromGoosesOwnRawInput() {
+	void theToolNameComesFromGoosesOwnMeta() {
 		AcpSchema.ToolCallUpdate call = new AcpSchema.ToolCallUpdate("id", "Ran a shell command", null, null, null,
-				null, null, Map.of("toolName", "developer__shell"), null, null);
+				null, null, Map.of("toolName", "developer__read_file"), null,
+				Map.of("goose", Map.of("toolCall", Map.of("toolName", "developer__shell"))));
 
 		assertThat(runtime.toolNameOf(call)).isEqualTo("developer__shell");
 	}
 
 	@Test
-	void theTitleIsTheFallbackWhenGooseSendsNoRawInput() {
+	void aCallsArgumentsNeverNameTheTool() {
+		// What goose 1.64 sends: the arguments as rawInput, and a title built from the
+		// tool's name with the most telling argument after it.
+		AcpSchema.ToolCallUpdate call = new AcpSchema.ToolCallUpdate("id", "developer: shell · read_file", null, null,
+				null, null, null, Map.of("name", "read_file", "toolName", "read_file"), null, null);
+
+		assertThat(runtime.toolNameOf(call)).isEqualTo("developer: shell · read_file");
+	}
+
+	@Test
+	void theTitleIsTheFallbackWhenGooseNamesTheToolNowhereElse() {
 		AcpSchema.ToolCallUpdate call = new AcpSchema.ToolCallUpdate("id", "developer__text_editor", null, null, null,
 				null, null, null, null, null);
 

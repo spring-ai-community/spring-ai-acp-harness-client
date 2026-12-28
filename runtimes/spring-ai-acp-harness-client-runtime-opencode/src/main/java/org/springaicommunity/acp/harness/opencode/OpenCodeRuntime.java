@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
@@ -22,7 +21,6 @@ import org.springaicommunity.acp.harness.runtime.AcpHarnessEnvironment;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessLaunchSpec;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
 import org.springaicommunity.acp.harness.runtime.Executables;
-import org.springaicommunity.acp.harness.runtime.ToolNames;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -263,11 +261,6 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	@Override
 	public McpScope mcpScope() {
 		return McpScope.PROCESS;
-	}
-
-	@Override
-	public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-		return ToolNames.fromRawInput(toolCall);
 	}
 
 	/**

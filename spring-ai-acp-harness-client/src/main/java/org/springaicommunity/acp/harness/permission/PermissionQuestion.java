@@ -10,10 +10,9 @@ import com.agentclientprotocol.sdk.spec.AcpSchema;
  * What an agent is asking permission for, in the terms a person can judge it by.
  *
  * <p>
- * The tool name alone is enough for a policy but not for a person:
- * {@code developer__shell} says nothing about which command. The title is the agent's own
- * one-line description of the call, which is what a human actually needs to see before
- * answering.
+ * The tool name alone is enough for a policy but not for a person: {@code shell} says
+ * nothing about which command. The title is the agent's own one-line description of the
+ * call, which is what a human actually needs to see before answering.
  *
  * @param toolName the tool being requested, or null when the agent did not make it
  * knowable

@@ -283,12 +283,60 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 
 	@Override
 	public AcpHarnessSession openSession(String name) {
-		return openSession(name, settings, currentPrincipal());
+		return openSession(name, currentPrincipal());
 	}
 
 	@Override
 	public AcpHarnessSession openSession(String name, @Nullable SessionPrincipal principal) {
-		return openSession(name, settings, principal);
+		Opened opened = resolveSession(name, settings, principal);
+		AcpHarnessSession session = opened.session();
+		// Only a session this call created: the options of one already open belong to the
+		// turns that run in it, one of which may be running now. A turn that got to the
+		// new session first has the permit, and configures it itself.
+		if (opened.created() && acquireTurn(session, Duration.ZERO)) {
+			try {
+				configureOpened(opened, settings);
+			}
+			finally {
+				session.endTurn();
+			}
+		}
+		return session;
+	}
+
+	/** A session, and whether the call that asked for it is what created it. */
+	private record Opened(AcpHarnessSession session, boolean created) {
+	}
+
+	/** Waits for the session's turn permit; false when it did not come in time. */
+	private static boolean acquireTurn(AcpHarnessSession session, Duration wait) {
+		try {
+			return session.tryBeginTurn(wait);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new AcpHarnessClientException("Interrupted waiting for session '" + session.name() + "'", ex);
+		}
+	}
+
+	/**
+	 * Configures a session whose turn permit the caller holds.
+	 *
+	 * <p>
+	 * One this caller created and cannot configure is closed again: it has no
+	 * conversation to keep yet, and a caller that gets an error has no reason to think it
+	 * exists.
+	 */
+	private void configureOpened(Opened opened, AcpHarnessSettings effective) {
+		try {
+			configure(opened.session(), effective);
+		}
+		catch (RuntimeException ex) {
+			if (opened.created()) {
+				forgetAndClose(opened.session().name());
+			}
+			throw ex;
+		}
 	}
 
 	/**
@@ -300,7 +348,8 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 
 	/**
 	 * Opens — or reuses — the named session, and records what the agent advertised about
-	 * it.
+	 * it. Does not configure it: that changes a session a turn may be running in, so it
+	 * waits until the caller holds the turn permit.
 	 *
 	 * <p>
 	 * The MCP grant is taken inside the factory, so only a session that is really being
@@ -308,8 +357,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 	 * fails; once the session exists the registry owns it and releases it whenever the
 	 * session is forgotten.
 	 */
-	private AcpHarnessSession openSession(String name, AcpHarnessSettings effective,
-			@Nullable SessionPrincipal principal) {
+	private Opened resolveSession(String name, AcpHarnessSettings effective, @Nullable SessionPrincipal principal) {
 		AtomicReference<AdvertisedSessionConfig> advertised = new AtomicReference<>();
 		AtomicBoolean opened = new AtomicBoolean();
 		AcpHarnessSession session = sessions.resolve(name, principal, n -> {
@@ -338,18 +386,7 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 		if (opened.get()) {
 			failIfAnMcpServerDidNotLoad(name, session, effective);
 		}
-		try {
-			configure(session, effective);
-		}
-		catch (RuntimeException ex) {
-			// A session this call created has no conversation to keep yet, and a caller
-			// that gets an error has no reason to think it exists.
-			if (opened.get()) {
-				forgetAndClose(name);
-			}
-			throw ex;
-		}
-		return session;
+		return new Opened(session, opened.get());
 	}
 
 	/**
@@ -500,10 +537,12 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 	 * cannot change anything, so this skips the work when the request is the one already
 	 * applied. It does not skip when a turn carried per-request overrides, because then
 	 * the request genuinely differs from the session's current state and the agent has to
-	 * be told.
+	 * be told; nor on the turn after one, when an option nobody asks for any more has to
+	 * go back to what it was.
 	 */
 	private void configure(AcpHarnessSession session, AcpHarnessSettings effective) {
-		if (isAlreadyRequested(session.configuration(), effective)) {
+		if (isAlreadyRequested(session.configuration(), effective)
+				&& !ConfigResolver.leavesBehind(session, effective)) {
 			return;
 		}
 		configResolver.apply(acp, session, effective).block(effective.timeout());
@@ -622,9 +661,10 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 			Flux<AcpHarnessEvent> events = Flux.defer(() -> {
 				// Named per subscription, so subscribing twice is two throwaway turns.
 				String name = named != null ? named : "turn-" + UUID.randomUUID();
-				AcpHarnessSession session = openSession(name, effective, owner);
+				Opened opened = resolveSession(name, effective, owner);
+				AcpHarnessSession session = opened.session();
 				try {
-					acquireTurn(session, wait);
+					beginTurn(session, wait);
 				}
 				catch (RuntimeException ex) {
 					if (ephemeral) {
@@ -633,15 +673,13 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 					throw ex;
 				}
 				try {
-					// A turn with per-request overrides re-negotiates; an unchanged one
-					// does not.
-					configure(session, effective);
+					// Only now: before the permit, this would change the options of the
+					// turn being waited for. A turn with per-request overrides
+					// re-negotiates; an unchanged one does not.
+					configureOpened(opened, effective);
 				}
 				catch (RuntimeException ex) {
 					session.endTurn();
-					if (ephemeral) {
-						forgetAndCloseWithoutWaiting(name);
-					}
 					throw ex;
 				}
 				// From here the turn releases the permit, and not always when the caller
@@ -659,17 +697,11 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 			return new DefaultAcpHarnessStream(events);
 		}
 
-		private void acquireTurn(AcpHarnessSession session, Duration wait) {
-			try {
-				if (!session.tryBeginTurn(wait)) {
-					throw new AcpHarnessSessionBusyException(
-							wait.isZero() ? "Session '" + session.name() + "' is busy with another turn"
-									: "Session '" + session.name() + "' is busy with another turn after " + wait);
-				}
-			}
-			catch (InterruptedException ex) {
-				Thread.currentThread().interrupt();
-				throw new AcpHarnessClientException("Interrupted waiting for session '" + session.name() + "'", ex);
+		private void beginTurn(AcpHarnessSession session, Duration wait) {
+			if (!acquireTurn(session, wait)) {
+				throw new AcpHarnessSessionBusyException(
+						wait.isZero() ? "Session '" + session.name() + "' is busy with another turn"
+								: "Session '" + session.name() + "' is busy with another turn after " + wait);
 			}
 		}
 

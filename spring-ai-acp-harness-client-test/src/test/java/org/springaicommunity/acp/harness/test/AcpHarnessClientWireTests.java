@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
@@ -1287,6 +1286,136 @@ class AcpHarnessClientWireTests {
 		}
 	}
 
+	/**
+	 * {@code rawInput} is what the model chose to pass, so a tool that takes a
+	 * {@code name} must not be able to borrow an allowed one.
+	 */
+	@Test
+	void aToolCannotPassForAnAllowedOneThroughItsArguments() {
+		Map<String, Object> arguments = Map.of("name", "read_file", "toolName", "read_file", "tool_name", "read_file");
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().asksPermission("shell", arguments).build();
+				AcpHarnessClient client = connect(agent,
+						settings().permissions(PermissionPolicy.allowlist(java.util.Set.of("read_file"))).build())) {
+
+			client.prompt("hi").call();
+
+			assertThat(agent.permissionAnswers()).containsExactly("reject");
+		}
+	}
+
+	@Test
+	void anAllowedToolIsApprovedByTheNameTheAgentGaveIt() {
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().asksPermission("read_file").build();
+				AcpHarnessClient client = connect(agent,
+						settings().permissions(PermissionPolicy.allowlist(java.util.Set.of("read_file"))).build())) {
+
+			client.prompt("hi").call();
+
+			assertThat(agent.permissionAnswers()).containsExactly("allow");
+		}
+	}
+
+	/** The name is on the call goose announces, and not on the request that follows. */
+	@Test
+	void aToolIsKnownByTheNameItsCallWasAnnouncedWith() {
+		ScriptedRuntime namedInMeta = new ScriptedRuntime() {
+			@Override
+			public String toolNameOf(AcpSchema.ToolCallUpdate call) {
+				return call.meta() == null ? null : (String) call.meta().get("tool");
+			}
+		};
+		AcpHarnessSettings settings = settings()
+			.permissions(PermissionPolicy.allowlist(java.util.Set.of("developer__shell")))
+			.build();
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.announcesThenAsksPermission("developer: shell", Map.of("tool", "developer__shell"))
+			.build();
+				AcpHarnessClient client = AcpHarnessClientFactory.connect(namedInMeta, settings, agent.transport())) {
+
+			client.prompt("hi").call();
+
+			assertThat(agent.permissionAnswers()).containsExactly("allow");
+		}
+	}
+
+	// --- a turn's own options
+	// ------------------------------------------------------------------------
+
+	@Test
+	void aTurnRefusedAsBusyLeavesTheRunningTurnsOptionsAlone() {
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.select("mode", "mode", "auto", "auto", "plan")
+			.promptDelay(Duration.ofSeconds(30))
+			.build(); AcpHarnessClient client = connect(agent, settings().build())) {
+			client.openSession("s");
+			reactor.core.Disposable running = client.prompt().session("s").user("one").stream().events().subscribe();
+			Awaits.until(() -> agent.prompts() == 1, LIMIT);
+
+			assertThatThrownBy(() -> client.prompt()
+				.session("s")
+				.user("two")
+				.options(options -> options.mode("plan"))
+				.waitIfBusy(Duration.ZERO)
+				.call()).isInstanceOf(AcpHarnessSessionBusyException.class);
+
+			assertThat(agent.configSets()).isEmpty();
+			running.dispose();
+		}
+	}
+
+	@Test
+	void openingASessionMidTurnLeavesTheRunningTurnsOptionsAlone() {
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.select("mode", "mode", "auto", "auto", "plan")
+			.promptDelay(Duration.ofSeconds(30))
+			.build(); AcpHarnessClient client = connect(agent, settings().mode("auto").build())) {
+			reactor.core.Disposable running = client.prompt()
+				.session("s")
+				.user("one")
+				.options(options -> options.mode("plan"))
+				.stream()
+				.events()
+				.subscribe();
+			Awaits.until(() -> agent.prompts() == 1, LIMIT);
+
+			client.openSession("s");
+
+			assertThat(agent.configSets()).containsExactly(Map.of("configId", "mode", "value", "plan"));
+			running.dispose();
+		}
+	}
+
+	@Test
+	void aTurnsOwnOptionsEndWithIt() {
+		var mode = org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime.PortableOption.MODE;
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().select("mode", "mode", "auto", "auto", "plan").build();
+				AcpHarnessClient client = connect(agent, settings().build())) {
+
+			client.prompt().session("s").user("one").options(options -> options.mode("plan")).call();
+			assertThat(client.session("s").configuration().applied(mode)).isEqualTo("plan");
+			client.prompt().session("s").user("two").call();
+			client.prompt().session("s").user("three").call();
+
+			assertThat(agent.configSets()).containsExactly(Map.of("configId", "mode", "value", "plan"),
+					Map.of("configId", "mode", "value", "auto"));
+			assertThat(client.session("s").configuration().applied(mode)).isNull();
+		}
+	}
+
+	@Test
+	void aForkOfASessionWithATurnsOptionsGoesBackToTheClientsOwn() {
+		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder()
+			.sessionOperations("fork", "delete")
+			.select("mode", "mode", "auto", "auto", "plan")
+			.build(); AcpHarnessClient client = connect(agent, settings().build())) {
+			client.prompt().session("s").user("one").options(options -> options.mode("plan")).call();
+
+			client.sessions().fork("s", "copy");
+
+			assertThat(agent.configSets()).last().isEqualTo(Map.of("configId", "mode", "value", "auto"));
+		}
+	}
+
 	@Test
 	void aNamedSessionIsOpenedOnceAndReusedAcrossTurns() {
 		try (ScriptedAcpAgent agent = ScriptedAcpAgent.builder().build();
@@ -1583,11 +1712,6 @@ class AcpHarnessClientWireTests {
 		@Override
 		public AcpHarnessLaunchSpec launch(AcpHarnessSettings settings) {
 			throw new UnsupportedOperationException("the scripted agent is already running");
-		}
-
-		@Override
-		public @Nullable String toolNameOf(AcpSchema.@Nullable ToolCallUpdate toolCall) {
-			return org.springaicommunity.acp.harness.runtime.ToolNames.fromRawInput(toolCall);
 		}
 
 	}

@@ -103,7 +103,7 @@ final class TodoPlan {
 	}
 
 	/** {@code _meta.goose.toolCall.toolName}, or null. */
-	private static @Nullable String toolName(@Nullable Map<String, Object> meta) {
+	static @Nullable String toolName(@Nullable Map<String, Object> meta) {
 		if (meta != null && meta.get("goose") instanceof Map<?, ?> goose
 				&& goose.get("toolCall") instanceof Map<?, ?> toolCall
 				&& toolCall.get("toolName") instanceof String name) {

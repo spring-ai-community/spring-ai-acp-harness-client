@@ -1,9 +1,14 @@
 package org.springaicommunity.acp.harness.config;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -88,7 +93,10 @@ public final class ConfigResolver {
 	}
 
 	/**
-	 * Applies every requested option to {@code session} and records what happened.
+	 * Applies every requested option to {@code session} and records what happened. An
+	 * option an earlier call set and this one does not ask for goes back to what the
+	 * agent had, so what a turn runs with depends on its own settings and not on the turn
+	 * before it. The caller holds the session's turn permit.
 	 *
 	 * <p>
 	 * Provider first: on an agent that scopes its model list by provider, asking for a
@@ -96,22 +104,166 @@ public final class ConfigResolver {
 	 */
 	public Mono<SessionConfiguration> apply(AcpAsyncClient client, AcpHarnessSession session,
 			AcpHarnessSettings settings) {
-		List<OptionResolution> resolutions = new ArrayList<>();
-		return resolve(client, session, settings, PortableOption.PROVIDER, settings.provider().id())
-			.doOnNext(resolutions::add)
-			.then(Mono.defer(() -> resolve(client, session, settings, PortableOption.MODEL, settings.model())))
-			.doOnNext(resolutions::add)
-			.then(Mono.defer(() -> resolve(client, session, settings, PortableOption.MODE, settings.mode())))
-			.doOnNext(resolutions::add)
-			.then(Mono.fromCallable(() -> {
-				SessionConfiguration configuration = SessionConfiguration.from(resolutions);
-				session.configuration(configuration);
-				return configuration;
-			}));
+		return Mono.defer(() -> {
+			// As it was before this call set anything: a provider being set can change
+			// the current model with it.
+			AdvertisedSessionConfig before = session.advertised();
+			return settle(client, session, settings, before, PortableOption.PROVIDER, settings.provider().id())
+				.then(Mono
+					.defer(() -> settle(client, session, settings, before, PortableOption.MODEL, settings.model())))
+				.then(Mono.defer(() -> settle(client, session, settings, before, PortableOption.MODE, settings.mode())))
+				.then(Mono.fromCallable(session::configuration));
+		});
+	}
+
+	/**
+	 * Whether an earlier call set an option that {@code settings} does not ask for.
+	 */
+	public static boolean leavesBehind(AcpHarnessSession session, AcpHarnessSettings settings) {
+		return session.originals().stream().anyMatch(original -> {
+			String requested = switch (original.option()) {
+				case PROVIDER -> settings.provider().id();
+				case MODEL -> settings.model();
+				case MODE -> settings.mode();
+			};
+			return requested == null || requested.isBlank();
+		});
+	}
+
+	/**
+	 * Resolves one option, undoes what earlier calls set for it, and records the outcome
+	 * at once: when a later option fails, the next turn has to know that this one was
+	 * changed.
+	 */
+	private Mono<OptionResolution> settle(AcpAsyncClient client, AcpHarnessSession session, AcpHarnessSettings settings,
+			AdvertisedSessionConfig before, PortableOption option, @Nullable String value) {
+		OptionResolution previous = session.configuration().of(option);
+		Attempt attempt = new Attempt(before, new HashSet<>());
+		return resolve(client, session, settings, attempt, option, value)
+			.flatMap(resolution -> restore(client, session, settings, attempt, option, previous, resolution))
+			.doOnNext(resolution -> {
+				Map<PortableOption, OptionResolution> resolutions = new EnumMap<>(
+						session.configuration().resolutions());
+				resolutions.put(option, resolution);
+				session.configuration(new SessionConfiguration(resolutions));
+			});
+	}
+
+	/**
+	 * @param before what the agent advertised before this call set anything
+	 * @param written the config option ids set for this option, null standing for the
+	 * legacy modes state
+	 */
+	private record Attempt(AdvertisedSessionConfig before, Set<@Nullable String> written) {
+	}
+
+	/**
+	 * Puts back every setting an earlier call changed for {@code option} and this one did
+	 * not. Not only when nothing is requested: Codex has two settings in the mode family,
+	 * and asking for one leaves the other where the last turn put it.
+	 */
+	private Mono<OptionResolution> restore(AcpAsyncClient client, AcpHarnessSession session,
+			AcpHarnessSettings settings, Attempt attempt, PortableOption option, OptionResolution previous,
+			OptionResolution resolution) {
+		List<OriginalValue> stale = session.originals()
+			.stream()
+			.filter(original -> original.option() == option && !attempt.written().contains(original.configId()))
+			.toList();
+		if (stale.isEmpty()) {
+			// providers/set, or an option with no current value: there is no way back, so
+			// the session still has what it was given and must say so.
+			boolean stuck = resolution.mechanism() == Mechanism.NOT_REQUESTED && previous.isApplied()
+					&& previous.mechanism() != Mechanism.OUT_OF_BAND;
+			return Mono.just(stuck ? previous : resolution);
+		}
+		Mono<OptionResolution> result = Mono.just(resolution);
+		for (OriginalValue original : stale) {
+			result = result.flatMap(outcome -> restore(client, session, settings, original, previous, outcome));
+		}
+		return result;
+	}
+
+	private Mono<OptionResolution> restore(AcpAsyncClient client, AcpHarnessSession session,
+			AcpHarnessSettings settings, OriginalValue original, OptionResolution previous, OptionResolution outcome) {
+		PortableOption option = original.option();
+		String configId = original.configId();
+		if (configId != null && !offers(session, settings, original, configId)) {
+			// A model of a provider the session has since left. Sending it anyway is what
+			// this class exists not to do.
+			warnNotRestored(original, "the agent no longer offers it");
+			return Mono.just(outcome.mechanism() == Mechanism.NOT_REQUESTED ? previous : outcome);
+		}
+		Mono<Void> sent = configId == null
+				? client.setSessionMode(new AcpSchema.SetSessionModeRequest(session.sessionId(), original.value()))
+					.then()
+				: client
+					.setSessionConfigOption(new AcpSchema.SetSessionConfigOptionRequest(session.sessionId(), configId,
+							original.value(), null, null))
+					.doOnNext(response -> session
+						.advertised(session.advertised().withConfigOptions(response.configOptions())))
+					.then();
+		return sent.then(Mono.fromCallable(() -> {
+			session.originals(session.originals().stream().filter(kept -> !kept.equals(original)).toList());
+			logger.debug("Restored {}='{}' on session {}", option.propertyName(), original.value(),
+					session.sessionId());
+			return outcome;
+		})).onErrorResume(error -> {
+			String reason = "the agent rejected it: " + rootMessage(error);
+			if (onUnsupported == OnUnsupported.FAIL) {
+				return Mono.error(new UnsupportedAcpHarnessOptionException(option.propertyName(), original.value(),
+						runtime.id(), reason, error));
+			}
+			warnNotRestored(original, reason);
+			return Mono.just(outcome.mechanism() == Mechanism.NOT_REQUESTED ? previous : outcome);
+		});
+	}
+
+	private void warnNotRestored(OriginalValue original, String reason) {
+		if (onUnsupported != OnUnsupported.IGNORE && warned.add(runtime.id() + '/' + original.option() + "/restore")) {
+			logger.warn("Runtime '{}' cannot go back to {}='{}' ({}); the session keeps what an earlier turn set.",
+					runtime.id(), original.option().propertyName(), original.value(), reason);
+		}
+	}
+
+	private static boolean offers(AcpHarnessSession session, AcpHarnessSettings settings, OriginalValue original,
+			String configId) {
+		AcpSchema.SessionConfigSelect select = session.advertised().select(configId, null);
+		return select != null && (sendsUnadvertised(settings, original.option())
+				|| original.value().equals(SelectMatcher.match(select, original.value(), null)));
+	}
+
+	/**
+	 * Remembers what a setting held, before the first change to it; later ones would only
+	 * remember this client's own.
+	 */
+	private static void remember(AcpHarnessSession session, Attempt attempt, PortableOption option,
+			@Nullable String configId, @Nullable String current) {
+		attempt.written().add(configId);
+		boolean known = session.originals()
+			.stream()
+			.anyMatch(original -> original.option() == option && Objects.equals(original.configId(), configId));
+		if (known || current == null || current.isBlank()) {
+			return;
+		}
+		List<OriginalValue> originals = new ArrayList<>(session.originals());
+		originals.add(new OriginalValue(option, configId, current));
+		session.originals(originals);
+	}
+
+	/**
+	 * Forgets a change the agent refused. Not one it never answered, which it may have
+	 * made.
+	 */
+	private static void notWritten(AcpHarnessSession session, Attempt attempt, @Nullable String configId,
+			List<OriginalValue> known, Throwable error) {
+		if (!(error instanceof TimeoutException)) {
+			attempt.written().remove(configId);
+			session.originals(known);
+		}
 	}
 
 	private Mono<OptionResolution> resolve(AcpAsyncClient client, AcpHarnessSession session,
-			AcpHarnessSettings settings, PortableOption option, @Nullable String value) {
+			AcpHarnessSettings settings, Attempt attempt, PortableOption option, @Nullable String value) {
 		if (value == null || value.isBlank()) {
 			return Mono.just(OptionResolution.notRequested(option));
 		}
@@ -119,8 +271,8 @@ public final class ConfigResolver {
 		if (refusal != null) {
 			return unsupported(option, value, refusal, null);
 		}
-		return viaConfigOption(client, session, settings, option, value)
-			.switchIfEmpty(Mono.defer(() -> viaLegacyState(client, session, option, value)))
+		return viaConfigOption(client, session, settings, attempt, option, value)
+			.switchIfEmpty(Mono.defer(() -> viaLegacyState(client, session, attempt, option, value)))
 			.switchIfEmpty(Mono.defer(() -> viaProviders(client, settings, option, value)))
 			.switchIfEmpty(Mono.defer(() -> viaRuntime(settings, option, value)))
 			.switchIfEmpty(Mono.defer(() -> unsupported(option, value, noMechanism(session), null)))
@@ -145,7 +297,7 @@ public final class ConfigResolver {
 	 * it does offer.
 	 */
 	private Mono<OptionResolution> viaConfigOption(AcpAsyncClient client, AcpHarnessSession session,
-			AcpHarnessSettings settings, PortableOption option, String value) {
+			AcpHarnessSettings settings, Attempt attempt, PortableOption option, String value) {
 		AdvertisedSessionConfig advertised = session.advertised();
 		String qualifier = option == PortableOption.MODEL ? settings.provider().id() : null;
 
@@ -161,7 +313,7 @@ public final class ConfigResolver {
 			present = candidate;
 			String matched = SelectMatcher.match(present, value, qualifier);
 			if (matched != null) {
-				return set(client, session, option, value, present.id(), matched, Mechanism.CONFIG_OPTION);
+				return set(client, session, attempt, option, value, present, matched, Mechanism.CONFIG_OPTION);
 			}
 		}
 
@@ -171,7 +323,7 @@ public final class ConfigResolver {
 		if (sendsUnadvertised(settings, option)) {
 			// The option exists, the value is not in its list, and the list is not the
 			// authority here.
-			return set(client, session, option, value, present.id(), value, Mechanism.ENDPOINT);
+			return set(client, session, attempt, option, value, present, value, Mechanism.ENDPOINT);
 		}
 		return unsupported(option, value,
 				"the agent's '" + present.id() + "' option offers " + SelectMatcher.examples(present), null);
@@ -211,11 +363,17 @@ public final class ConfigResolver {
 		return "the endpoint at " + settings.provider().findApiBase() + " serves " + String.join(", ", models);
 	}
 
-	private Mono<OptionResolution> set(AcpAsyncClient client, AcpHarnessSession session, PortableOption option,
-			String requested, String configId, String value, Mechanism mechanism) {
+	private Mono<OptionResolution> set(AcpAsyncClient client, AcpHarnessSession session, Attempt attempt,
+			PortableOption option, String requested, AcpSchema.SessionConfigSelect select, String value,
+			Mechanism mechanism) {
+		String configId = select.id();
+		AcpSchema.SessionConfigSelect earlier = attempt.before().select(configId, null);
+		List<OriginalValue> known = session.originals();
+		remember(session, attempt, option, configId, (earlier == null ? select : earlier).currentValue());
 		return client
 			.setSessionConfigOption(
 					new AcpSchema.SetSessionConfigOptionRequest(session.sessionId(), configId, value, null, null))
+			.doOnError(error -> notWritten(session, attempt, configId, known, error))
 			.map(response -> {
 				session.advertised(session.advertised().withConfigOptions(response.configOptions()));
 				logger.debug("Set {}='{}' on session {} via config option '{}'{}", option.propertyName(), value,
@@ -233,7 +391,7 @@ public final class ConfigResolver {
 	 * {@code session/set_model} never became stable ACP, and acp-core 0.80.0 cannot send
 	 * it.
 	 */
-	private Mono<OptionResolution> viaLegacyState(AcpAsyncClient client, AcpHarnessSession session,
+	private Mono<OptionResolution> viaLegacyState(AcpAsyncClient client, AcpHarnessSession session, Attempt attempt,
 			PortableOption option, String value) {
 		AdvertisedSessionConfig advertised = session.advertised();
 		return switch (option) {
@@ -244,10 +402,15 @@ public final class ConfigResolver {
 							.stream()
 							.filter(m -> matches(value, m.id(), m.name()))
 							.findFirst()
-							.map(mode -> client
-								.setSessionMode(new AcpSchema.SetSessionModeRequest(session.sessionId(), mode.id()))
-								.thenReturn(OptionResolution.applied(option, value, mode.id(), Mechanism.SESSION_MODE,
-										"session/set_mode")))
+							.map(mode -> {
+								List<OriginalValue> known = session.originals();
+								remember(session, attempt, option, null, state.currentModeId());
+								return client
+									.setSessionMode(new AcpSchema.SetSessionModeRequest(session.sessionId(), mode.id()))
+									.doOnError(error -> notWritten(session, attempt, null, known, error))
+									.thenReturn(OptionResolution.applied(option, value, mode.id(),
+											Mechanism.SESSION_MODE, "session/set_mode"));
+							})
 							.orElseGet(Mono::empty);
 			}
 			case MODEL, PROVIDER -> Mono.empty();
