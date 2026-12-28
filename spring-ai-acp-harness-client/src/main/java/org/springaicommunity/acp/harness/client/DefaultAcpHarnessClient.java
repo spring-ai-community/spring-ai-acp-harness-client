@@ -7,12 +7,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springaicommunity.acp.harness.AcpHarnessClientException;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
 import org.springaicommunity.acp.harness.config.PortableOption;
 import org.springaicommunity.acp.harness.event.AcpHarnessEvent;
@@ -194,32 +192,6 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 	private final class Turns implements PromptRequest.Runner {
 
 		@Override
-		public AcpHarnessResponse call(PromptRequest request) {
-			StringBuilder content = new StringBuilder();
-			AtomicReference<AcpHarnessEvent.Completed> completion = new AtomicReference<>();
-			AtomicReference<Throwable> failure = new AtomicReference<>();
-
-			stream(request).events().doOnNext(event -> {
-				switch (event) {
-					case AcpHarnessEvent.Text t -> content.append(t.text());
-					case AcpHarnessEvent.Completed c -> completion.set(c);
-					case AcpHarnessEvent.Failed f -> failure.set(f.cause());
-					default -> {
-					}
-				}
-			}).blockLast();
-
-			if (failure.get() != null) {
-				throw new AcpHarnessClientException("Agent turn failed", failure.get());
-			}
-			if (completion.get() == null) {
-				// Would mean the terminal-event contract was broken upstream.
-				throw new AcpHarnessClientException("Agent turn ended without a terminal event");
-			}
-			return new DefaultAcpHarnessResponse(content.toString(), completion.get());
-		}
-
-		@Override
 		public AcpHarnessStream stream(PromptRequest request) {
 			AcpHarnessSettings effective = settings.merge(request.options());
 			String named = request.sessionName();
@@ -312,10 +284,6 @@ public final class DefaultAcpHarnessClient implements AcpHarnessClient {
 		AcpSchema.SessionConfigSelect select = session.advertised().select("model", "model");
 		String current = select == null ? null : select.currentValue();
 		return current == null || current.isBlank() ? null : current;
-	}
-
-	private record DefaultAcpHarnessResponse(String content,
-			AcpHarnessEvent.Completed completion) implements AcpHarnessResponse {
 	}
 
 	private record DefaultAcpHarnessStream(Flux<AcpHarnessEvent> events) implements AcpHarnessStream {

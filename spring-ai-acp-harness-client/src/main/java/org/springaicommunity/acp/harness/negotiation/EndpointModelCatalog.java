@@ -116,7 +116,7 @@ final class EndpointModelCatalog implements ModelCatalog {
 
 	private static HttpRequest request(URI url, ProviderSpec provider) {
 		HttpRequest.Builder request = HttpRequest.newBuilder(url).timeout(TIMEOUT).GET();
-		String apiKey = provider.findApiKey();
+		String apiKey = provider.apiKey();
 		if (apiKey != null) {
 			request.header("Authorization", "Bearer " + apiKey);
 		}

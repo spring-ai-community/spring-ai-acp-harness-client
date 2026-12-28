@@ -9,7 +9,10 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.acp.harness.config.SkillSpec;
@@ -40,6 +43,8 @@ public class GitSkillFetcher {
 
 	private final Map<String, String> inherited;
 
+	private final Duration timeout;
+
 	public GitSkillFetcher() {
 		this("git");
 	}
@@ -49,8 +54,13 @@ public class GitSkillFetcher {
 	}
 
 	GitSkillFetcher(String git, Map<String, String> inherited) {
+		this(git, inherited, TIMEOUT);
+	}
+
+	GitSkillFetcher(String git, Map<String, String> inherited, Duration timeout) {
 		this.git = git;
 		this.inherited = inherited;
+		this.timeout = timeout;
 	}
 
 	public SkillFetcher.Fetched fetch(SkillSpec.Git skill, Path into) {
@@ -111,12 +121,27 @@ public class GitSkillFetcher {
 		builder.environment().putAll(env);
 		try {
 			Process process = builder.start();
-			// Drained before waiting: a git that fills the pipe would otherwise never
-			// exit.
-			String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-			if (!process.waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+			// Drained while waiting: a git that fills the pipe would otherwise never
+			// exit,
+			// and one that hangs would never be given up on.
+			FutureTask<String> reading = new FutureTask<>(
+					() -> new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+			Thread.ofVirtual().name("acp-skill-git").start(reading);
+			String output;
+			try {
+				output = reading.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+				process.waitFor();
+			}
+			catch (TimeoutException ex) {
+				throw new SkillInstallException("git " + arguments[0] + " did not finish within " + timeout, ex);
+			}
+			catch (ExecutionException ex) {
+				throw new SkillInstallException("Could not read what git " + arguments[0] + " said", ex);
+			}
+			finally {
+				// Whatever ended the wait. git's own helpers hold the pipe open too.
+				process.descendants().forEach(ProcessHandle::destroyForcibly);
 				process.destroyForcibly();
-				throw new SkillInstallException("git " + arguments[0] + " did not finish within " + TIMEOUT);
 			}
 			if (process.exitValue() != 0) {
 				throw new SkillInstallException("git " + arguments[0] + " failed: " + output.strip());

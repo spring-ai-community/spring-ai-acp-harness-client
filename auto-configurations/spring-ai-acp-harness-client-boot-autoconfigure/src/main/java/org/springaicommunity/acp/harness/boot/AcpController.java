@@ -97,9 +97,14 @@ public class AcpController {
 		requireAuthorized(principal);
 		validate(request);
 		String requestId = UUID.randomUUID().toString();
-		return turn(request, principal).collect(TurnResult::new, TurnResult::accept)
-			.map(result -> ResponseEntity
-				.ok(new PromptResponse(result.content(), result.stopReason(), null, requestId)))
+		// Not call(): a turn holds no thread once it is running. The agent's permission
+		// requests are answered on the same scheduler, and turns blocking on them could
+		// fill it and wait for a reply that never gets to run.
+		return spec(request, principal).stream()
+			.response()
+			.subscribeOn(Schedulers.boundedElastic())
+			.map(result -> ResponseEntity.ok(new PromptResponse(result.content(), stopReason(result), null, requestId)))
+			.onErrorMap(AcpController::refusal)
 			.onErrorResume(AcpHarnessClientException.class, ex -> {
 				// The agent's own words can carry anything it read; the caller gets the
 				// request id.
@@ -231,13 +236,8 @@ public class AcpController {
 	}
 
 	/**
-	 * A turn's events, with a failed turn as an error signal.
-	 *
-	 * <p>
-	 * Subscribed off the event loop, because opening the session blocks. Built on the
-	 * stream rather than {@code call()} so that a turn holds no thread once it is
-	 * running: the agent's permission requests are answered on the same scheduler, and
-	 * turns blocking on them could fill it and wait for a reply that never gets to run.
+	 * A turn's events, with a failed turn as an error signal. Subscribed off the event
+	 * loop, because opening the session blocks.
 	 */
 	private Flux<AcpHarnessEvent> turn(PromptRequest request, Principal principal) {
 		return spec(request, principal).stream()
@@ -251,15 +251,29 @@ public class AcpController {
 					sink.next(event);
 				}
 			})
-			.onErrorMap(SessionOwnershipException.class,
-					ex -> new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage()))
-			.onErrorMap(AcpHarnessSessionBusyException.class,
-					ex -> new ResponseStatusException(HttpStatus.CONFLICT, "The session is busy with another turn"))
-			.onErrorMap(AcpHarnessCapacityException.class, ex -> {
+			.onErrorMap(AcpController::refusal);
+	}
+
+	/** The status for a turn that was refused before it began; anything else as it is. */
+	private static Throwable refusal(Throwable error) {
+		return switch (error) {
+			case SessionOwnershipException ex -> new ResponseStatusException(HttpStatus.FORBIDDEN, ex.getMessage());
+			case AcpHarnessSessionBusyException ex ->
+				new ResponseStatusException(HttpStatus.CONFLICT, "The session is busy with another turn");
+			case AcpHarnessCapacityException ex -> {
 				logger.warn("Agent request refused: {}", ex.getMessage());
-				return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+				yield new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
 						"The agent is at capacity; try again later");
-			});
+			}
+			default -> error;
+		};
+	}
+
+	private static @Nullable String stopReason(AcpHarnessClient.AcpHarnessResponse response) {
+		AcpSchema.StopReason reason = response.completion().reason();
+		// END_TURN, as this field has always read: acp-core's enum constant names
+		// before 0.80.0 made the type an open value.
+		return reason == null ? null : reason.value().toUpperCase(Locale.ROOT);
 	}
 
 	/**
@@ -377,40 +391,6 @@ public class AcpController {
 	 */
 	public record PromptRequest(String prompt, @Nullable String session, @Nullable Duration timeout,
 			@Nullable String model, @Nullable String provider, @Nullable String mode) {
-	}
-
-	/** A turn's events, added up into its answer. */
-	private static final class TurnResult {
-
-		private final StringBuilder content = new StringBuilder();
-
-		private AcpHarnessEvent.@Nullable Completed completion;
-
-		void accept(AcpHarnessEvent event) {
-			if (event instanceof AcpHarnessEvent.Text text) {
-				this.content.append(text.text());
-			}
-			else if (event instanceof AcpHarnessEvent.Completed completed) {
-				this.completion = completed;
-			}
-		}
-
-		String content() {
-			return this.content.toString();
-		}
-
-		@Nullable
-		String stopReason() {
-			if (this.completion == null) {
-				// Would mean the terminal-event contract was broken upstream.
-				throw new AcpHarnessClientException("Agent turn ended without a terminal event");
-			}
-			AcpSchema.StopReason reason = this.completion.reason();
-			// END_TURN, as this field has always read: acp-core's enum constant names
-			// before 0.80.0 made the type an open value.
-			return reason == null ? null : reason.value().toUpperCase(Locale.ROOT);
-		}
-
 	}
 
 	/**

@@ -201,19 +201,19 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 		ProviderSpec provider = settings.provider();
 		// A BYO endpoint is one with a base-url; findApiBase is that url, canonicalised.
 		URI base = provider.findApiBase();
-		String apiType = provider.findApiType();
+		String apiType = provider.apiType();
 		if (base == null || apiType == null) {
 			return Map.of();
 		}
 		String id = endpointKey(provider);
 		Map<String, Object> options = new LinkedHashMap<>();
 		options.put("baseURL", base.toString());
-		if (provider.findApiKey() != null) {
+		if (provider.apiKey() != null) {
 			options.put("apiKey", "{env:" + ProviderEnvironment.apiKeyVariable(apiType) + "}");
 		}
 
-		String providerId = provider.findId();
-		String model = settings.findModel();
+		String providerId = provider.id();
+		String model = settings.model();
 		Map<String, Object> endpoint = new LinkedHashMap<>();
 		endpoint.put("npm", COMPATIBLE_PACKAGE);
 		endpoint.put("name", providerId == null ? id : providerId);
@@ -247,7 +247,7 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	 * request of {@code <model>}.
 	 */
 	private static String endpointKey(ProviderSpec provider) {
-		String id = provider.findId();
+		String id = provider.id();
 		return id != null && !id.equalsIgnoreCase(provider.apiType()) ? id : DEFAULT_PROVIDER_KEY;
 	}
 
@@ -270,8 +270,8 @@ public class OpenCodeRuntime implements AcpHarnessRuntime {
 	@Override
 	public boolean appliedOutOfBand(PortableOption option, AcpHarnessSettings settings) {
 		return switch (option) {
-			case PROVIDER -> settings.findModel() != null || settings.provider().hasCredentials();
-			case MODEL -> !endpointConfig(settings).isEmpty() && settings.findModel() != null;
+			case PROVIDER -> settings.model() != null || settings.provider().hasCredentials();
+			case MODEL -> !endpointConfig(settings).isEmpty() && settings.model() != null;
 			case MODE -> false;
 		};
 	}

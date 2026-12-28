@@ -252,14 +252,14 @@ public class CodexRuntime implements AcpHarnessRuntime {
 	 */
 	private static boolean signsInWithKey(AcpHarnessSettings settings) {
 		ProviderSpec provider = settings.provider();
-		return !provider.isByo() && isOpenAiCompatible(provider.findApiType()) && provider.findApiKey() != null;
+		return !provider.isByo() && isOpenAiCompatible(provider.apiType()) && provider.apiKey() != null;
 	}
 
 	private static Map<String, Object> endpointConfig(AcpHarnessSettings settings) {
 		ProviderSpec provider = settings.provider();
 		// A BYO endpoint is one with a base-url; findApiBase is that url, canonicalised.
 		URI base = provider.findApiBase();
-		String apiType = provider.findApiType();
+		String apiType = provider.apiType();
 		if (base == null || apiType == null || !isOpenAiCompatible(apiType)) {
 			return Map.of();
 		}
@@ -270,7 +270,7 @@ public class CodexRuntime implements AcpHarnessRuntime {
 		endpoint.put("env_key", ProviderEnvironment.apiKeyVariable(apiType));
 
 		Map<String, Object> config = new LinkedHashMap<>();
-		String model = settings.findModel();
+		String model = settings.model();
 		if (model != null) {
 			config.put("model", model);
 		}
@@ -284,7 +284,7 @@ public class CodexRuntime implements AcpHarnessRuntime {
 	 * ours.
 	 */
 	private static String providerKey(ProviderSpec provider) {
-		String id = provider.findId();
+		String id = provider.id();
 		return id == null ? DEFAULT_PROVIDER_KEY : id;
 	}
 
@@ -368,7 +368,7 @@ public class CodexRuntime implements AcpHarnessRuntime {
 	public boolean appliedOutOfBand(PortableOption option, AcpHarnessSettings settings) {
 		return switch (option) {
 			case PROVIDER -> settings.provider().hasCredentials();
-			case MODEL -> !endpointConfig(settings).isEmpty() && settings.findModel() != null;
+			case MODEL -> !endpointConfig(settings).isEmpty() && settings.model() != null;
 			case MODE -> false;
 		};
 	}

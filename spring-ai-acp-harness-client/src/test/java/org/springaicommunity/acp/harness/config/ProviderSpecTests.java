@@ -56,4 +56,12 @@ class ProviderSpecTests {
 		assertThat(withBaseUrl("https://api.example.com/v1").isByo()).isTrue();
 	}
 
+	@Test
+	void aBlankPropertyWasNotSet() {
+		ProviderSpec provider = new ProviderSpec(" ", "", null, "", Map.of());
+
+		assertThat(provider).isEqualTo(ProviderSpec.none());
+		assertThat(provider.hasCredentials()).isFalse();
+	}
+
 }

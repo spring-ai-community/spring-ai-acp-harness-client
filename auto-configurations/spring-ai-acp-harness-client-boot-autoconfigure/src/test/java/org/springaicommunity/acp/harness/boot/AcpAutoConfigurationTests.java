@@ -13,19 +13,19 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
 import org.springaicommunity.acp.harness.codex.CodexRuntime;
-import org.springaicommunity.acp.harness.goose.GooseRuntime;
-import org.springaicommunity.acp.harness.opencode.OpenCodeRuntime;
-import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.AcpHarnessSettings;
-import org.springaicommunity.acp.harness.config.PoolSettings;
-import org.springaicommunity.acp.harness.executor.AcpHarnessExecutor;
-import org.springaicommunity.acp.harness.workspace.FileSystemAccess;
+import org.springaicommunity.acp.harness.config.EnvironmentSettings;
 import org.springaicommunity.acp.harness.config.McpServerSpec;
 import org.springaicommunity.acp.harness.config.OnUnsupported;
+import org.springaicommunity.acp.harness.config.PoolSettings;
 import org.springaicommunity.acp.harness.config.ProviderSpec;
 import org.springaicommunity.acp.harness.config.RuntimeOptions;
+import org.springaicommunity.acp.harness.executor.AcpHarnessExecutor;
+import org.springaicommunity.acp.harness.goose.GooseRuntime;
+import org.springaicommunity.acp.harness.opencode.OpenCodeRuntime;
 import org.springaicommunity.acp.harness.permission.PermissionPolicy;
 import org.springaicommunity.acp.harness.runtime.AcpHarnessRuntime;
+import org.springaicommunity.acp.harness.workspace.FileSystemAccess;
 
 import com.agentclientprotocol.sdk.spec.AcpSchema;
 
@@ -509,7 +509,7 @@ class AcpAutoConfigurationTests {
 				ProviderSpec provider = context.getBean(AcpHarnessSettings.class).provider();
 				assertThat(provider.id()).isEqualTo("acme-ai");
 				assertThat(provider.apiType()).isEqualTo("openai");
-				assertThat(provider.findApiKey()).isEqualTo("sk-secret");
+				assertThat(provider.apiKey()).isEqualTo("sk-secret");
 				assertThat(provider.headers()).containsEntry("X-Tenant", "acme");
 				assertThat(provider)
 					.hasToString("ProviderSpec[id=acme-ai, apiType=openai, baseUrl=https://ai.example.com/v1, "

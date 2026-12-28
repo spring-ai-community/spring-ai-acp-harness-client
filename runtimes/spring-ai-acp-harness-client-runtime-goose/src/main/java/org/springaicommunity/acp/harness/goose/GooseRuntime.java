@@ -451,7 +451,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 		Map<String, String> env = new LinkedHashMap<>(ProviderEnvironment.of(provider));
 
 		URI base = provider.findApiBase();
-		String apiType = provider.findApiType();
+		String apiType = provider.apiType();
 		if (base != null && apiType != null && isOpenAiCompatible(apiType)) {
 			env.remove(ProviderEnvironment.baseUrlVariable(apiType));
 			env.put(OPENAI_HOST, endpoint(base));
@@ -462,7 +462,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 			if (id != null) {
 				env.put(GOOSE_PROVIDER, id);
 			}
-			String model = settings.findModel();
+			String model = settings.model();
 			if (model != null) {
 				env.put(GOOSE_MODEL, model);
 			}
@@ -472,8 +472,8 @@ public class GooseRuntime implements AcpHarnessRuntime {
 
 	/** The api type, else the provider id, else null: what Goose calls the provider. */
 	private static @Nullable String providerName(ProviderSpec provider) {
-		String apiType = provider.findApiType();
-		return apiType != null ? apiType : provider.findId();
+		String apiType = provider.apiType();
+		return apiType != null ? apiType : provider.id();
 	}
 
 	/**
@@ -505,7 +505,7 @@ public class GooseRuntime implements AcpHarnessRuntime {
 	public boolean appliedOutOfBand(PortableOption option, AcpHarnessSettings settings) {
 		ProviderSpec provider = settings.provider();
 		return switch (option) {
-			case MODEL -> provider.isByo() && settings.findModel() != null;
+			case MODEL -> provider.isByo() && settings.model() != null;
 			case PROVIDER -> provider.isByo() && providerName(provider) != null;
 			case MODE -> false;
 		};

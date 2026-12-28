@@ -130,11 +130,7 @@ public final class SupervisedWebSocketTransport implements AcpClientTransport {
 
 	public SupervisedWebSocketTransport(URI uri, @Nullable Map<String, String> headers, AcpJsonMapper jsonMapper) {
 		this.uri = uri;
-		this.headers = headers == null ? Map.of() : Map.copyOf(headers);
-		this.headers.forEach((name, value) -> {
-			Validation.requireHeaderName(name);
-			Validation.requireHeaderValue(name, value);
-		});
+		this.headers = Validation.requireHeaders(headers);
 		this.jsonMapper = jsonMapper;
 		this.httpExecutor = Executors.newCachedThreadPool(daemon("acp-ws"));
 		this.httpClient = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).executor(httpExecutor).build();

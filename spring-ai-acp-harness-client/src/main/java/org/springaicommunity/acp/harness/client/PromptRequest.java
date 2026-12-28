@@ -1,6 +1,7 @@
 package org.springaicommunity.acp.harness.client;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -24,7 +25,9 @@ record PromptRequest(String text, @Nullable String sessionName, AcpHarnessOption
 	/** What runs a prompt once it is described. */
 	interface Runner {
 
-		AcpHarnessResponse call(PromptRequest request);
+		default AcpHarnessResponse call(PromptRequest request) {
+			return Objects.requireNonNull(stream(request).response().block(), "a turn has an answer or fails");
+		}
 
 		AcpHarnessStream stream(PromptRequest request);
 

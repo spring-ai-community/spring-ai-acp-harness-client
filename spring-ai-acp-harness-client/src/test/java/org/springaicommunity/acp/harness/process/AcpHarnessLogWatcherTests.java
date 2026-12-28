@@ -174,6 +174,22 @@ class AcpHarnessLogWatcherTests {
 		}
 	}
 
+	@Test
+	void aLineStillBeingWrittenIsReadWholeOnceItIsFinished() throws IOException {
+		Path file = write("agent.log", "INFO starting");
+		try (AcpHarnessLogWatcher watcher = watcher()) {
+			Files.writeString(file, "FAILED finops-", java.nio.file.StandardOpenOption.APPEND);
+			watcher.poll();
+			assertThat(watcher.notices()).isEmpty();
+
+			append("agent.log", "mcp could not connect");
+			watcher.poll();
+
+			assertThat(watcher.notices()).singleElement()
+				.satisfies(notice -> assertThat(notice.subject()).isEqualTo("finops-mcp"));
+		}
+	}
+
 	private Path write(String name, String... lines) throws IOException {
 		Path file = logs.resolve(name);
 		Files.createDirectories(file.getParent());

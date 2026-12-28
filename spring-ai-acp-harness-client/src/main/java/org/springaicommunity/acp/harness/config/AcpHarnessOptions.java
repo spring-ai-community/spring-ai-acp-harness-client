@@ -19,6 +19,9 @@ public record AcpHarnessOptions(@Nullable Duration timeout, @Nullable String mod
 	private static final AcpHarnessOptions NONE = new AcpHarnessOptions(null, null, null, null);
 
 	public AcpHarnessOptions {
+		model = Validation.blankToNull(model);
+		provider = Validation.blankToNull(provider);
+		mode = Validation.blankToNull(mode);
 		if (timeout != null && (timeout.isNegative() || timeout.isZero())) {
 			throw new IllegalArgumentException("timeout must be positive but was " + timeout);
 		}

@@ -79,11 +79,7 @@ public sealed interface AcpHarnessLaunchSpec {
 			if (!scheme.equals("ws") && !scheme.equals("wss")) {
 				throw new IllegalArgumentException("agent WebSocket uri must use ws or wss but was '" + uri + "'");
 			}
-			headers = headers == null ? Map.of() : Map.copyOf(headers);
-			headers.forEach((name, value) -> {
-				Validation.requireHeaderName(name);
-				Validation.requireHeaderValue(name, value);
-			});
+			headers = Validation.requireHeaders(headers);
 		}
 
 		public WebSocket(URI uri, Map<String, String> headers) {

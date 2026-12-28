@@ -7,11 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Consumer;
@@ -53,10 +51,7 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 
 	private static final Duration POLL = Duration.ofSeconds(1);
 
-	/**
-	 * As many as {@code AcpHarnessClientFactory} keeps of the agent's stderr, and for the
-	 * same reason: this is not a log sink.
-	 */
+	/** This is not a log sink. */
 	private static final int KEPT_NOTICES = 20;
 
 	/**
@@ -71,7 +66,7 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 
 	private final Consumer<AcpHarnessNotice> onNotice;
 
-	private final Deque<AcpHarnessNotice> notices = new ConcurrentLinkedDeque<>();
+	private final RecentItems<AcpHarnessNotice> notices = new RecentItems<>(KEPT_NOTICES);
 
 	/** Where the last poll stopped in each file, so an append is read once. */
 	private final Map<Path, Long> offsets = new HashMap<>();
@@ -150,7 +145,7 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 	 * sees a consistent list rather than one that changes underneath it.
 	 */
 	public List<AcpHarnessNotice> notices() {
-		return List.copyOf(notices);
+		return notices.all();
 	}
 
 	/**
@@ -166,12 +161,12 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 	public @Nullable AcpHarnessNotice awaitNotice(String subject, Duration timeout) {
 		long deadline = System.nanoTime() + Math.max(0, timeout.toNanos());
 		while (true) {
-			AcpHarnessNotice found = notices.stream().filter(n -> n.concerns(subject)).findFirst().orElse(null);
+			AcpHarnessNotice found = notices.all().stream().filter(n -> n.concerns(subject)).findFirst().orElse(null);
 			if (found != null || System.nanoTime() >= deadline) {
 				return found;
 			}
 			poll();
-			if (notices.stream().anyMatch(n -> n.concerns(subject))) {
+			if (notices.all().stream().anyMatch(n -> n.concerns(subject))) {
 				continue;
 			}
 			try {
@@ -224,13 +219,17 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 					from = 0;
 				}
 				handle.seek(from);
+				long read = from;
 				String line;
-				while ((line = handle.readLine()) != null) {
+				// Up to the last complete line: the agent may be half-way through writing
+				// one, which is read whole next time.
+				while ((line = handle.readLine()) != null && endedLine(handle)) {
+					read = handle.getFilePointer();
 					// RandomAccessFile.readLine is bytes-as-latin1 by contract; the logs
 					// are UTF-8.
 					lines.add(new String(line.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
 				}
-				offsets.put(file, handle.getFilePointer());
+				offsets.put(file, read);
 			}
 			catch (IOException ex) {
 				logger.debug("Could not read the agent's log file {}", file, ex);
@@ -238,6 +237,14 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 			}
 		}
 		lines.forEach(this::interpret);
+	}
+
+	/** Whether what was just read ended with a line terminator, not with the file. */
+	private static boolean endedLine(RandomAccessFile handle) throws IOException {
+		long end = handle.getFilePointer();
+		handle.seek(end - 1);
+		int last = handle.read();
+		return last == '\n' || last == '\r';
 	}
 
 	private void interpret(@Nullable String line) {
@@ -254,13 +261,10 @@ public final class AcpHarnessLogWatcher implements AutoCloseable {
 	}
 
 	private void record(AcpHarnessNotice notice) {
-		if (notices.stream().anyMatch(seen -> seen.equals(notice))) {
+		if (notices.all().contains(notice)) {
 			return;
 		}
-		notices.addLast(notice);
-		while (notices.size() > KEPT_NOTICES) {
-			notices.pollFirst();
-		}
+		notices.add(notice);
 		if (notice.severity() == AcpHarnessNotice.Severity.ERROR) {
 			logger.error("The agent reported: {}", notice);
 		}

@@ -142,17 +142,9 @@ public final class ConfigResolver {
 	}
 
 	private static boolean isAlreadyRequested(SessionConfiguration applied, AcpHarnessSettings settings) {
-		return same(applied.of(PortableOption.MODEL).requested(), settings.model())
-				&& same(applied.of(PortableOption.PROVIDER).requested(), settings.provider().id())
-				&& same(applied.of(PortableOption.MODE).requested(), settings.mode());
-	}
-
-	private static boolean same(@Nullable String applied, @Nullable String requested) {
-		return Objects.equals(blankToNull(applied), blankToNull(requested));
-	}
-
-	private static @Nullable String blankToNull(@Nullable String value) {
-		return value == null || value.isBlank() ? null : value;
+		return Objects.equals(applied.of(PortableOption.MODEL).requested(), settings.model())
+				&& Objects.equals(applied.of(PortableOption.PROVIDER).requested(), settings.provider().id())
+				&& Objects.equals(applied.of(PortableOption.MODE).requested(), settings.mode());
 	}
 
 	/**
@@ -165,7 +157,7 @@ public final class ConfigResolver {
 				case MODEL -> settings.model();
 				case MODE -> settings.mode();
 			};
-			return requested == null || requested.isBlank();
+			return requested == null;
 		});
 	}
 
@@ -304,7 +296,7 @@ public final class ConfigResolver {
 
 	private Mono<OptionResolution> resolve(AcpAsyncClient client, DefaultAcpHarnessSession session,
 			AcpHarnessSettings settings, Attempt attempt, PortableOption option, @Nullable String value) {
-		if (value == null || value.isBlank()) {
+		if (value == null) {
 			return Mono.just(OptionResolution.notRequested(option));
 		}
 		String refusal = endpointRefusal(settings, option, value);

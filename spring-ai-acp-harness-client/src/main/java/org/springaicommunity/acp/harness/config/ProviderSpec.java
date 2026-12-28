@@ -1,7 +1,6 @@
 package org.springaicommunity.acp.harness.config;
 
 import java.net.URI;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -29,6 +28,10 @@ import org.jspecify.annotations.Nullable;
  * credential that could change per call would mean a pool of processes with different
  * credentials and no way to tell them apart; see {@link AcpHarnessOptions} for what a
  * caller genuinely may vary.
+ *
+ * <p>
+ * A blank {@code id}, {@code apiType} or {@code apiKey} is one that was not given, and
+ * reads as null.
  */
 public record ProviderSpec(@Nullable String id, @Nullable String apiType, @Nullable URI baseUrl,
 		@Nullable String apiKey, Map<String, String> headers) {
@@ -36,29 +39,22 @@ public record ProviderSpec(@Nullable String id, @Nullable String apiType, @Nulla
 	private static final ProviderSpec NONE = new ProviderSpec(null, null, null, null, Map.of());
 
 	public ProviderSpec {
-		if (id != null && !id.isBlank()) {
+		id = Validation.blankToNull(id);
+		apiType = Validation.blankToNull(apiType);
+		apiKey = Validation.blankToNull(apiKey);
+		if (id != null) {
 			Validation.requireName(id, "provider id");
 		}
-		if (apiType != null && !apiType.isBlank()) {
+		if (apiType != null) {
 			Validation.requireName(apiType, "provider api-type");
 		}
 		if (baseUrl != null) {
 			Validation.requireSecureUrl(baseUrl, "provider base-url");
 		}
-		if (apiKey != null && !apiKey.isEmpty()) {
+		if (apiKey != null) {
 			Validation.requireSecret(apiKey, "provider api-key");
 		}
-		headers = headers == null ? Map.of() : sanitized(headers);
-	}
-
-	private static Map<String, String> sanitized(Map<String, String> headers) {
-		Map<String, String> copy = new LinkedHashMap<>();
-		headers.forEach((name, value) -> {
-			Validation.requireHeaderName(name);
-			Validation.requireHeaderValue(name, value);
-			copy.put(name, value);
-		});
-		return Map.copyOf(copy);
+		headers = Validation.requireHeaders(headers);
 	}
 
 	/**
@@ -76,27 +72,12 @@ public record ProviderSpec(@Nullable String id, @Nullable String apiType, @Nulla
 		return new ProviderSpec(id, null, null, null, Map.of());
 	}
 
-	/** The provider id, or null when none or a blank one was configured. */
-	public @Nullable String findId() {
-		return id == null || id.isBlank() ? null : id;
-	}
-
-	/** The API type, or null when none or a blank one was configured. */
-	public @Nullable String findApiType() {
-		return apiType == null || apiType.isBlank() ? null : apiType;
-	}
-
-	/** The API key, or null when none or an empty one was configured. */
-	public @Nullable String findApiKey() {
-		return apiKey == null || apiKey.isEmpty() ? null : apiKey;
-	}
-
 	/**
 	 * Whether anything beyond the name was configured — the part that has to reach the
 	 * process.
 	 */
 	public boolean hasCredentials() {
-		return findApiKey() != null || baseUrl != null || !headers.isEmpty();
+		return apiKey != null || baseUrl != null || !headers.isEmpty();
 	}
 
 	/**
@@ -160,6 +141,6 @@ public record ProviderSpec(@Nullable String id, @Nullable String apiType, @Nulla
 	@Override
 	public String toString() {
 		return "ProviderSpec[id=" + id + ", apiType=" + apiType + ", baseUrl=" + baseUrl + ", apiKey="
-				+ (findApiKey() != null ? "***" : "none") + ", headers=" + headers.keySet() + "]";
+				+ (apiKey != null ? "***" : "none") + ", headers=" + headers.keySet() + "]";
 	}
 }

@@ -2,7 +2,10 @@ package org.springaicommunity.acp.harness.config;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Input validation shared by the configuration records.
@@ -34,6 +37,11 @@ public final class Validation {
 	private Validation() {
 	}
 
+	/** {@code value}, or null when it is blank: a property left empty was not set. */
+	public static @Nullable String blankToNull(@Nullable String value) {
+		return value == null || value.isBlank() ? null : value;
+	}
+
 	public static String requireText(String value, String what) {
 		if (value == null || value.isBlank()) {
 			throw new IllegalArgumentException(what + " must not be blank");
@@ -58,7 +66,19 @@ public final class Validation {
 		return key;
 	}
 
-	public static String requireHeaderName(String key) {
+	/** An unmodifiable copy of {@code headers}, each name and value checked. */
+	public static Map<String, String> requireHeaders(@Nullable Map<String, String> headers) {
+		if (headers == null) {
+			return Map.of();
+		}
+		headers.forEach((name, value) -> {
+			requireHeaderName(name);
+			requireHeaderValue(name, value);
+		});
+		return Map.copyOf(headers);
+	}
+
+	static String requireHeaderName(String key) {
 		requireText(key, "header name");
 		if (!HEADER_NAME.matcher(key).matches()) {
 			throw new IllegalArgumentException("header name must be an RFC 7230 token but was '" + key + "'");
@@ -70,7 +90,7 @@ public final class Validation {
 	 * Rejects CR and LF in a header value. A newline here is header injection, and the
 	 * value is usually a credential, so the message names the header but never the value.
 	 */
-	public static String requireHeaderValue(String name, String value) {
+	static String requireHeaderValue(String name, String value) {
 		if (value == null) {
 			throw new IllegalArgumentException("header '" + name + "' must have a value");
 		}
