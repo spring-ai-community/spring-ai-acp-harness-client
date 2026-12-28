@@ -3,10 +3,17 @@
 All notable changes to Spring AI ACP Harness Client are documented here. The project follows
 [Semantic Versioning](https://semver.org/) (MAJOR.MINOR.PATCH).
 
-## [0.11.0] - Unreleased
+## [0.10.0] - Unreleased
 
 ### Added
 
+- `spring.ai.acp.harness.runtimes.<id>.command` for every runtime: Goose (as Codex and OpenCode
+  already had it) and registry agents. For a registry agent it replaces `npx -y <package>`,
+  `uvx <package>` or the downloaded binary and keeps the registry's own arguments and
+  environment, so `command: /opt/homebrew/bin/copilot` runs `copilot --acp`. (#52)
+- An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
+  `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
+  It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
 - `AcpHarnessSessions.fork(source, name)`: copies an open session into a new one with ACP's
   `session/fork`, for a question on the side that the conversation itself never sees. It works
   while the source is mid-turn, takes options of its own (such as a mode), keeps to the source's principal and, in a pool, to its process.
@@ -35,10 +42,33 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 - An empty prompt is refused when `stream()` is called on a pool too, not on subscription.
 - In a pool, `sessions().delete(id)` goes to the process that has the session open, and frees its
   name at once. It used to go to any process, which left the live session where it was.
+- A launch command the JVM cannot run is refused before the agent is started, with a message that
+  names `spring.ai.acp.harness.runtimes.<id>.command` and the usual cause: an IDE launched from
+  the desktop does not read shell startup files, so `npx` is found in a terminal and not there.
+  It used to surface as *Cannot run program* inside *Failed to initialize*. (#52)
+- A new logo: a Spring-green leaf with circuit veins, joined to three agent nodes on a harness
+  ring, in place of the sock. The documentation site has a simpler favicon of the same leaf that
+  still reads at 16 px. Drawn from a design by @arnabnandy7 in #36.
+- ACP Java SDK 0.84.0, up from 0.83.0
+  ([CHANGELOG](https://github.com/agentclientprotocol/java-sdk/blob/v0.84.0/CHANGELOG.md)). The
+  agent now receives `session/cancel` before the answers to the session's open permission
+  requests, so a turn cancelled or timed out while a permission was pending ends `cancelled`
+  rather than resuming from the refusal and ending `end_turn`. (#59)
+- The Codex adapter runs `@agentclientprotocol/codex-acp@2.18.0` by default, up from 2.13.0, which
+  brings Codex 0.180.
+- The bundled registry snapshot is refreshed whole from the live registry, not only for the three
+  agents with an adapter: goose 1.64.0, codex-acp 2.18.0 and OpenCode 2.6.7, new versions of most
+  other agents, and six new ones (`bob`, `gitlab-duo`, `kimi-code`, `kiro`, `muse-code` and
+  `opencode-v2`). (#64, #65)
 
 ### Deprecated
 
 - `AcpHarnessExecutor` and its package, for removal in a later release. Use `AcpHarnessClient`.
+
+### Removed
+
+- `agoragentic-acp` from the bundled registry snapshot. The registry withdrew it because its
+  launcher does not answer `session/new`. (#61, #62)
 
 ### Fixed
 
@@ -67,30 +97,6 @@ All notable changes to Spring AI ACP Harness Client are documented here. The pro
 - A line of the agent's log read while it was still being written is read whole once it is finished,
   so a warning about an MCP server is not missed.
 - A `config` value for OpenCode such as `"007"` is written as text, not as an invalid number.
-
-## [0.10.0] - Unreleased
-
-### Added
-
-- `spring.ai.acp.harness.runtimes.<id>.command` for every runtime: Goose (as Codex and OpenCode
-  already had it) and registry agents. For a registry agent it replaces `npx -y <package>`,
-  `uvx <package>` or the downloaded binary and keeps the registry's own arguments and
-  environment, so `command: /opt/homebrew/bin/copilot` runs `copilot --acp`. (#52)
-- An agent that neither an adapter nor the registry knows runs from its tier-3 block alone:
-  `spring.ai.acp.harness.runtime: my-agent` with `runtimes.my-agent.command` (and `args`, `env`).
-  It is treated like a registry agent, through `CommandAcpHarnessRuntime`. (#52)
-
-### Changed
-
-- A launch command the JVM cannot run is refused before the agent is started, with a message that
-  names `spring.ai.acp.harness.runtimes.<id>.command` and the usual cause: an IDE launched from
-  the desktop does not read shell startup files, so `npx` is found in a terminal and not there.
-  It used to surface as *Cannot run program* inside *Failed to initialize*. (#52)
-- A new logo: a Spring-green leaf with circuit veins, joined to three agent nodes on a harness
-  ring, in place of the sock. The documentation site has a simpler favicon of the same leaf that
-  still reads at 16 px. Drawn from a design by @arnabnandy7 in #36.
-- The Codex adapter runs `@agentclientprotocol/codex-acp@2.14.1` by default, up from 2.13.0. The
-  bundled registry snapshot moves to goose 1.63.0, codex-acp 2.14.1 and OpenCode 2.5.1.
 
 ## [0.9.0] - 2026-12-07
 

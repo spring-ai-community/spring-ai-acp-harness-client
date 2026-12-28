@@ -31,10 +31,10 @@ import org.springaicommunity.acp.harness.config.AcpHarnessOptions;
  * migration cheap, not to be the nicer of the two: it is blocking, it returns strings,
  * and it cannot express a tool call or a plan.
  *
- * @deprecated since 0.11.0, to be removed in a later release: use
+ * @deprecated since 0.10.0, to be removed in a later release: use
  * {@code AcpHarnessClient}
  */
-@Deprecated(since = "0.11.0", forRemoval = true)
+@Deprecated(since = "0.10.0", forRemoval = true)
 public interface AcpHarnessExecutor {
 
 	/** Runs one prompt in a throwaway session and returns the assistant's text. */

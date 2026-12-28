@@ -184,4 +184,4 @@ finally {
 
 !!! tip
 
-    Migrating from the `goose-buildpack` `java-wrapper`? An `AcpHarnessExecutor` bean offers the old `GooseExecutor` method signatures and newline-delimited JSON events, with `AcpHarnessOptions` in place of `GooseOptions`. It is deprecated since 0.11.0 and will be removed in a later release, so use it as a step on the way to `AcpHarnessClient`.
+    Migrating from the `goose-buildpack` `java-wrapper`? An `AcpHarnessExecutor` bean offers the old `GooseExecutor` method signatures and newline-delimited JSON events, with `AcpHarnessOptions` in place of `GooseOptions`. It is deprecated since 0.10.0 and will be removed in a later release, so use it as a step on the way to `AcpHarnessClient`.

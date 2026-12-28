@@ -84,7 +84,7 @@ M3 added session list/load/resume/delete (capability-gated, because no two agent
 same set), a workspace jail for the filesystem and terminal methods, connection pooling with idle
 session sweeping, a supervised `goose serve` over WebSocket, a standalone `agents.yaml`, an opt-in
 HTTP endpoint, and an `AcpHarnessExecutor` facade with the old `GooseExecutor` signatures
-(deprecated since 0.11.0).
+(deprecated since 0.10.0).
 
 M4 added the registry-driven runtime with SHA-256-verified downloads, `AcpChatModel` for Spring AI,
 a Micrometer observation per turn and per tool call, `AcpHarnessEvent.UsageUpdated`, and real ACP version
